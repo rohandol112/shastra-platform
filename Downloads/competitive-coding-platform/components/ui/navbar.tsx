@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Menu, X, LayoutDashboard, User, Shield, LogOut, Code2, Trophy } from "lucide-react"
+import { Menu, X, LayoutDashboard, User, Shield, LogOut, Code2, Trophy, Brain } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAuthStore, isAdminRole, isStaffRole } from "@/lib/stores/auth-store"
 import { displayName } from "@/lib/api"
@@ -21,6 +21,7 @@ import { displayName } from "@/lib/api"
 const appLinks = [
   { href: "/problems", label: "Problems", icon: Code2 },
   { href: "/contests", label: "Contests", icon: Trophy },
+  { href: "/aptitude", label: "Aptitude Tests", icon: Brain },
 ]
 
 const marketingLinks = [
