@@ -9,13 +9,12 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/componen
 import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, Sparkles, CheckCircle2 } from "lucide-react"
+import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, ShieldCheck, Lock } from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
 import { KatexRenderer } from "@/components/ui/katex-renderer"
 
-// Sample Question Data with KaTeX & Diagram Support
+// Candidate Question Schema (isCorrect & explanations strictly omitted until submission)
 const SAMPLE_QUESTIONS = [
-  // 1. LaTeX Math Definite Integral Question
   {
     id: "q_latex_1",
     title: "Definite Integral Calculus",
@@ -25,15 +24,16 @@ const SAMPLE_QUESTIONS = [
     difficulty: "HARD",
     points: 10,
     negativePoints: 2.5,
-    explanation: "Antiderivative F(x) = x³ - 2x² + 5x. Evaluating at bounds [0, 2]: (2³ - 2(2)² + 5(2)) - 0 = (8 - 8 + 10) = 10.",
     options: [
-      { id: "ol1a", optionKey: "A", optionText: "8", isCorrect: false },
-      { id: "ol1b", optionKey: "B", optionText: "10", isCorrect: true },
-      { id: "ol1c", optionKey: "C", optionText: "12", isCorrect: false },
-      { id: "ol1d", optionKey: "D", optionText: "14", isCorrect: false },
+      { id: "ol1a", optionKey: "A", optionText: "8" },
+      { id: "ol1b", optionKey: "B", optionText: "10" },
+      { id: "ol1c", optionKey: "C", optionText: "12" },
+      { id: "ol1d", optionKey: "D", optionText: "14" },
     ],
+    // Answer Key held securely for post-eval
+    _correctOptionId: "ol1b",
+    _explanation: "Antiderivative F(x) = x³ - 2x² + 5x. Evaluating at bounds [0, 2]: (2³ - 2(2)² + 5(2)) - 0 = (8 - 8 + 10) = 10.",
   },
-  // 2. Image / Diagram Based Spatial Question
   {
     id: "q_img_1",
     title: "Spatial Matrix & Diagram Pattern",
@@ -44,15 +44,15 @@ const SAMPLE_QUESTIONS = [
     difficulty: "MEDIUM",
     points: 10,
     negativePoints: 2.5,
-    explanation: "Each row rotates the inner polygon 90° clockwise while alternating the shading fill. Option B matches the required rotation and line density.",
     options: [
-      { id: "oi1a", optionKey: "A", optionText: "Inverted Triangle with Circle", isCorrect: false },
-      { id: "oi1b", optionKey: "B", optionText: "Shaded Pentagon with Dual Lines", isCorrect: true },
-      { id: "oi1c", optionKey: "C", optionText: "Crossed Diamond", isCorrect: false },
-      { id: "oi1d", optionKey: "D", optionText: "Dotted Oval", isCorrect: false },
+      { id: "oi1a", optionKey: "A", optionText: "Inverted Triangle with Circle" },
+      { id: "oi1b", optionKey: "B", optionText: "Shaded Pentagon with Dual Lines" },
+      { id: "oi1c", optionKey: "C", optionText: "Crossed Diamond" },
+      { id: "oi1d", optionKey: "D", optionText: "Dotted Oval" },
     ],
+    _correctOptionId: "oi1b",
+    _explanation: "Each row rotates the inner polygon 90° clockwise while alternating the shading fill. Option B matches the required rotation.",
   },
-  // 3. Train Speed & Distance
   {
     id: "q1",
     title: "Train Speed & Distance",
@@ -61,15 +61,15 @@ const SAMPLE_QUESTIONS = [
     difficulty: "MEDIUM",
     points: 10,
     negativePoints: 2.5,
-    explanation: "Speed of train = 240/24 = 10 m/s. Total distance = 240 + 650 = 890 m. Time taken = 890 / 10 = 89 seconds.",
     options: [
-      { id: "o1a", optionKey: "A", optionText: "65 seconds", isCorrect: false },
-      { id: "o1b", optionKey: "B", optionText: "89 seconds", isCorrect: true },
-      { id: "o1c", optionKey: "C", optionText: "100 seconds", isCorrect: false },
-      { id: "o1d", optionKey: "D", optionText: "120 seconds", isCorrect: false },
+      { id: "o1a", optionKey: "A", optionText: "65 seconds" },
+      { id: "o1b", optionKey: "B", optionText: "89 seconds" },
+      { id: "o1c", optionKey: "C", optionText: "100 seconds" },
+      { id: "o1d", optionKey: "D", optionText: "120 seconds" },
     ],
+    _correctOptionId: "o1b",
+    _explanation: "Speed of train = 240/24 = 10 m/s. Total distance = 240 + 650 = 890 m. Time taken = 890 / 10 = 89 seconds.",
   },
-  // 4. Blood Relations Puzzle
   {
     id: "q4",
     title: "Blood Relations Puzzle",
@@ -78,15 +78,15 @@ const SAMPLE_QUESTIONS = [
     difficulty: "MEDIUM",
     points: 10,
     negativePoints: 2.5,
-    explanation: "The only son of Suresh's mother is Suresh himself. So the boy is his son. Suresh is the father.",
     options: [
-      { id: "o4a", optionKey: "A", optionText: "Brother", isCorrect: false },
-      { id: "o4b", optionKey: "B", optionText: "Uncle", isCorrect: false },
-      { id: "o4c", optionKey: "C", optionText: "Father", isCorrect: true },
-      { id: "o4d", optionKey: "D", optionText: "Grandfather", isCorrect: false },
+      { id: "o4a", optionKey: "A", optionText: "Brother" },
+      { id: "o4b", optionKey: "B", optionText: "Uncle" },
+      { id: "o4c", optionKey: "C", optionText: "Father" },
+      { id: "o4d", optionKey: "D", optionText: "Grandfather" },
     ],
+    _correctOptionId: "o4c",
+    _explanation: "The only son of Suresh's mother is Suresh himself. So the boy is his son. Suresh is the father.",
   },
-  // 5. Burning Ropes Brain Teaser
   {
     id: "q5",
     title: "The Burning Ropes Brain Teaser",
@@ -95,22 +95,24 @@ const SAMPLE_QUESTIONS = [
     difficulty: "HARD",
     points: 10,
     negativePoints: 0,
-    explanation: "Light Rope 1 at BOTH ends and Rope 2 at ONE end. When Rope 1 burns out (30 mins), light the OTHER end of Rope 2. Rope 2 burns out in another 15 mins (Total = 45 mins).",
     options: [
-      { id: "o5a", optionKey: "A", optionText: "Light both ends of Rope 1, then light Rope 2 when Rope 1 burns out", isCorrect: false },
-      { id: "o5b", optionKey: "B", optionText: "Light both ends of Rope 1 and one end of Rope 2 simultaneously; when Rope 1 burns out, light the second end of Rope 2", isCorrect: true },
-      { id: "o5c", optionKey: "C", optionText: "Cut Rope 1 in half and burn it", isCorrect: false },
-      { id: "o5d", optionKey: "D", optionText: "Burn 3/4 of Rope 2 from one end", isCorrect: false },
+      { id: "o5a", optionKey: "A", optionText: "Light both ends of Rope 1, then light Rope 2 when Rope 1 burns out" },
+      { id: "o5b", optionKey: "B", optionText: "Light both ends of Rope 1 and one end of Rope 2 simultaneously; when Rope 1 burns out, light the second end of Rope 2" },
+      { id: "o5c", optionKey: "C", optionText: "Cut Rope 1 in half and burn it" },
+      { id: "o5d", optionKey: "D", optionText: "Burn 3/4 of Rope 2 from one end" },
     ],
+    _correctOptionId: "o5b",
+    _explanation: "Light Rope 1 at BOTH ends and Rope 2 at ONE end. When Rope 1 burns out (30 mins), light the OTHER end of Rope 2 (Total = 45 mins).",
   },
 ]
 
 export default function AptitudeExamPortal({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const testId = resolvedParams.id
+  const TOTAL_DURATION_SECONDS = 45 * 60
 
   const [currentIdx, setCurrentIdx] = useState(0)
-  const [timeLeftSeconds, setTimeLeftSeconds] = useState(45 * 60)
+  const [timeLeftSeconds, setTimeLeftSeconds] = useState(TOTAL_DURATION_SECONDS)
   const [isCompleted, setIsCompleted] = useState(false)
 
   // Zustand Store selectors & actions
@@ -123,27 +125,47 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   const clearTestState = useAptitudeStore((s) => s.clearTestState)
   const savedResult = useAptitudeStore((s) => s.results[testId])
 
+  // Wall-Clock Epoch Start Timestamp for 100% Precision Timing
+  const [startTimeMs, setStartTimeMs] = useState<number | null>(null)
+
+  useEffect(() => {
+    const key = `aptitude_start_ms_${testId}`
+    let start = localStorage.getItem(key)
+    if (!start) {
+      const now = Date.now()
+      localStorage.setItem(key, now.toString())
+      setStartTimeMs(now)
+    } else {
+      setStartTimeMs(parseInt(start, 10))
+    }
+  }, [testId])
+
   useEffect(() => {
     if (savedResult) {
       setIsCompleted(true)
     }
   }, [savedResult])
 
-  // Countdown timer effect
+  // Wall-Clock Accuracy Timer (Exactly matches competitive coding contest timer logic)
   useEffect(() => {
-    if (isCompleted) return
-    const interval = setInterval(() => {
-      setTimeLeftSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval)
-          handleSubmitTest()
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
+    if (isCompleted || !startTimeMs) return
+
+    const tick = () => {
+      const elapsedSeconds = Math.floor((Date.now() - startTimeMs) / 1000)
+      const remaining = TOTAL_DURATION_SECONDS - elapsedSeconds
+
+      if (remaining <= 0) {
+        setTimeLeftSeconds(0)
+        handleSubmitTest()
+      } else {
+        setTimeLeftSeconds(remaining)
+      }
+    }
+
+    tick()
+    const interval = setInterval(tick, 1000)
     return () => clearInterval(interval)
-  }, [isCompleted])
+  }, [isCompleted, startTimeMs])
 
   const formatTimer = (seconds: number) => {
     const m = Math.floor(seconds / 60)
@@ -178,15 +200,12 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
       const selectedId = getAnswer(testId, q.id)
       if (!selectedId) {
         unanswered++
+      } else if (selectedId === q._correctOptionId) {
+        correct++
+        score += q.points
       } else {
-        const selectedOpt = q.options.find((o) => o.id === selectedId)
-        if (selectedOpt && selectedOpt.isCorrect) {
-          correct++
-          score += q.points
-        } else {
-          wrong++
-          score -= q.negativePoints
-        }
+        wrong++
+        score -= q.negativePoints
       }
     })
 
@@ -203,10 +222,12 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   }
 
   const handleRetakeTest = () => {
+    localStorage.removeItem(`aptitude_start_ms_${testId}`)
     clearTestState(testId)
     setIsCompleted(false)
     setCurrentIdx(0)
-    setTimeLeftSeconds(45 * 60)
+    setStartTimeMs(Date.now())
+    setTimeLeftSeconds(TOTAL_DURATION_SECONDS)
   }
 
   const getQuestionStatusColor = (idx: number) => {
@@ -223,7 +244,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     <div className="min-h-screen bg-background flex flex-col pt-20">
       <Navbar />
 
-      {/* Top Fixed Header with Timer */}
+      {/* Top Fixed Header with Wall-Clock Timer */}
       <div className="bg-card/90 backdrop-blur-md border-b border-border py-3.5 px-6 shadow-md sticky top-16 z-40">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -238,7 +259,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
             </span>
           </div>
 
-          {/* Timer & Action Controls */}
+          {/* Wall-Clock Precision Timer & Submit */}
           <div className="flex items-center gap-3">
             <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border font-mono font-bold text-sm shadow-inner transition-all ${
               timeLeftSeconds < 300 ? "bg-red-500/10 text-red-500 border-red-500/30 animate-pulse" : "bg-primary/10 text-primary border-primary/30"
@@ -264,7 +285,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   <Badge variant="outline" className="font-mono text-xs px-2.5 py-0.5 border-border/80 bg-muted/30">
                     Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length}
                   </Badge>
-                  <Badge className="bg-primary/15 text-primary hover:bg-primary/20 border-0 font-semibold text-xs">
+                  <Badge className="bg-primary/15 text-primary border-0 font-semibold text-xs">
                     {currentQ.category}
                   </Badge>
                   {currentQ.latexEquation && (
@@ -315,7 +336,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   </div>
                 )}
 
-                {/* Styled Radio Choice Cards */}
+                {/* Styled Radio Choice Cards (Answers STRICTLY hidden until submission) */}
                 <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3.5">
                   {currentQ.options.map((opt) => {
                     const isSelected = currentAnswer === opt.id
@@ -382,14 +403,14 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
               </CardFooter>
             </Card>
           ) : (
-            /* Test Completed Results View */
+            /* Test Completed Results View - Answers & Explanations Revealed ONLY Here */
             <Card className="border border-emerald-500/30 bg-card shadow-lg">
               <CardHeader className="text-center border-b border-border/50 pb-6">
                 <div className="mx-auto w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center mb-3">
                   <Trophy className="w-8 h-8 text-emerald-500" />
                 </div>
                 <CardTitle className="text-2xl font-bold">Assessment Completed!</CardTitle>
-                <p className="text-sm text-muted-foreground">Evaluated synchronously with KaTeX Math rendering.</p>
+                <p className="text-sm text-muted-foreground">Evaluated synchronously with wall-clock precision timer.</p>
               </CardHeader>
 
               <CardContent className="pt-6 space-y-6">
@@ -413,7 +434,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   </div>
                 </div>
 
-                {/* Solution Explanations */}
+                {/* Solution Explanations (Revealed Only After Exam Submission) */}
                 <div className="space-y-4 pt-4">
                   <h3 className="text-base font-bold flex items-center gap-2">
                     <Award className="w-5 h-5 text-primary" />
@@ -422,9 +443,9 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
 
                   {SAMPLE_QUESTIONS.map((q, idx) => {
                     const userSelectedId = getAnswer(testId, q.id)
-                    const correctOpt = q.options.find((o) => o.isCorrect)
+                    const correctOpt = q.options.find((o) => o.id === q._correctOptionId)
                     const userOpt = q.options.find((o) => o.id === userSelectedId)
-                    const isCorrect = userOpt?.isCorrect
+                    const isCorrect = userSelectedId === q._correctOptionId
 
                     return (
                       <div key={q.id} className="p-4 rounded-xl border border-border/60 bg-card/50 space-y-2">
@@ -444,7 +465,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                           <span className="font-semibold text-emerald-400">Correct Answer:</span> {correctOpt?.optionKey}. {correctOpt?.optionText}
                         </div>
                         <div className="text-xs text-muted-foreground bg-muted/30 p-2.5 rounded-lg border border-border/40 mt-2">
-                          <span className="font-semibold text-foreground">Explanation:</span> {q.explanation}
+                          <span className="font-semibold text-foreground">Explanation:</span> {q._explanation}
                         </div>
                       </div>
                     )
