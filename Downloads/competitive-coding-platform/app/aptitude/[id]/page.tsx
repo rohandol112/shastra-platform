@@ -30,7 +30,6 @@ const SAMPLE_QUESTIONS = [
       { id: "ol1c", optionKey: "C", optionText: "12" },
       { id: "ol1d", optionKey: "D", optionText: "14" },
     ],
-    // Answer Key held securely for post-eval
     _correctOptionId: "ol1b",
     _explanation: "Antiderivative F(x) = x³ - 2x² + 5x. Evaluating at bounds [0, 2]: (2³ - 2(2)² + 5(2)) - 0 = (8 - 8 + 10) = 10.",
   },
@@ -111,6 +110,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   const testId = resolvedParams.id
   const TOTAL_DURATION_SECONDS = 45 * 60
 
+  const [mounted, setMounted] = useState(false)
   const [currentIdx, setCurrentIdx] = useState(0)
   const [timeLeftSeconds, setTimeLeftSeconds] = useState(TOTAL_DURATION_SECONDS)
   const [isCompleted, setIsCompleted] = useState(false)
@@ -125,10 +125,16 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   const clearTestState = useAptitudeStore((s) => s.clearTestState)
   const savedResult = useAptitudeStore((s) => s.results[testId])
 
+  // Mount effect to eliminate Next.js Hydration Mismatch
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
   // Wall-Clock Epoch Start Timestamp for 100% Precision Timing
   const [startTimeMs, setStartTimeMs] = useState<number | null>(null)
 
   useEffect(() => {
+    if (!mounted) return
     const key = `aptitude_start_ms_${testId}`
     let start = localStorage.getItem(key)
     if (!start) {
@@ -138,7 +144,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     } else {
       setStartTimeMs(parseInt(start, 10))
     }
-  }, [testId])
+  }, [testId, mounted])
 
   useEffect(() => {
     if (savedResult) {
@@ -146,9 +152,9 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     }
   }, [savedResult])
 
-  // Wall-Clock Accuracy Timer (Exactly matches competitive coding contest timer logic)
+  // Wall-Clock Accuracy Timer
   useEffect(() => {
-    if (isCompleted || !startTimeMs) return
+    if (!mounted || isCompleted || !startTimeMs) return
 
     const tick = () => {
       const elapsedSeconds = Math.floor((Date.now() - startTimeMs) / 1000)
@@ -165,7 +171,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     tick()
     const interval = setInterval(tick, 1000)
     return () => clearInterval(interval)
-  }, [isCompleted, startTimeMs])
+  }, [isCompleted, startTimeMs, mounted])
 
   const formatTimer = (seconds: number) => {
     const m = Math.floor(seconds / 60)
@@ -174,8 +180,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   }
 
   const currentQ = SAMPLE_QUESTIONS[currentIdx]
-  const currentAnswer = getAnswer(testId, currentQ.id) || ""
-  const currentIsReviewed = isReviewed(testId, currentQ.id)
+  const currentAnswer = mounted ? getAnswer(testId, currentQ.id) || "" : ""
+  const currentIsReviewed = mounted ? isReviewed(testId, currentQ.id) : false
 
   const handleSelectOption = (optionId: string) => {
     if (isCompleted) return
@@ -231,6 +237,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   }
 
   const getQuestionStatusColor = (idx: number) => {
+    if (!mounted) return "bg-card/60 text-muted-foreground border-border/80"
     const q = SAMPLE_QUESTIONS[idx]
     const isAnswered = !!getAnswer(testId, q.id)
     const isRev = isReviewed(testId, q.id)
@@ -238,6 +245,19 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     if (isRev) return "bg-amber-500/20 text-amber-500 border-amber-500/50 shadow-sm"
     if (isAnswered) return "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-sm"
     return "bg-card/60 text-muted-foreground border-border/80 hover:bg-muted/50"
+  }
+
+  // Prevent SSR Hydration Mismatch by returning skeleton loading until mounted
+  if (!mounted) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col pt-20">
+        <Navbar />
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
+          <div className="h-96 rounded-2xl border border-border bg-card/40 animate-pulse p-8" />
+        </main>
+        <Footer />
+      </div>
+    )
   }
 
   return (
@@ -336,7 +356,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   </div>
                 )}
 
-                {/* Styled Radio Choice Cards (Answers STRICTLY hidden until submission) */}
+                {/* Styled Radio Choice Cards */}
                 <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3.5">
                   {currentQ.options.map((opt) => {
                     const isSelected = currentAnswer === opt.id
@@ -403,7 +423,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
               </CardFooter>
             </Card>
           ) : (
-            /* Test Completed Results View - Answers & Explanations Revealed ONLY Here */
+            /* Test Completed Results View */
             <Card className="border border-emerald-500/30 bg-card shadow-lg">
               <CardHeader className="text-center border-b border-border/50 pb-6">
                 <div className="mx-auto w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center mb-3">
@@ -434,7 +454,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   </div>
                 </div>
 
-                {/* Solution Explanations (Revealed Only After Exam Submission) */}
+                {/* Solution Explanations */}
                 <div className="space-y-4 pt-4">
                   <h3 className="text-base font-bold flex items-center gap-2">
                     <Award className="w-5 h-5 text-primary" />
