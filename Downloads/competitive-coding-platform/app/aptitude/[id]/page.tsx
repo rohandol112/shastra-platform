@@ -2,6 +2,7 @@
 
 import { useState, useEffect, use } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import { Navbar } from "@/components/ui/navbar"
 import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
@@ -9,11 +10,49 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/componen
 import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw } from "lucide-react"
+import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma } from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
 
-// Sample Question Data
+// Sample Question Data including LaTeX Math & Image-Based Questions
 const SAMPLE_QUESTIONS = [
+  // 1. LaTeX Math Definite Integral Question
+  {
+    id: "q_latex_1",
+    title: "Definite Integral Calculus",
+    questionText: "Evaluate the definite integral below:",
+    latexEquation: "\\int_{0}^{2} (3x^2 - 4x + 5) \\, dx",
+    category: "QUANTITATIVE",
+    difficulty: "HARD",
+    points: 10,
+    negativePoints: 2.5,
+    explanation: "Antiderivative F(x) = x³ - 2x² + 5x. Evaluating at bounds [0, 2]: (2³ - 2(2)² + 5(2)) - 0 = (8 - 8 + 10) = 10.",
+    options: [
+      { id: "ol1a", optionKey: "A", optionText: "8", isCorrect: false },
+      { id: "ol1b", optionKey: "B", optionText: "10", isCorrect: true },
+      { id: "ol1c", optionKey: "C", optionText: "12", isCorrect: false },
+      { id: "ol1d", optionKey: "D", optionText: "14", isCorrect: false },
+    ],
+  },
+  // 2. Image / Diagram Based Spatial Question
+  {
+    id: "q_img_1",
+    title: "Spatial Matrix & Diagram Pattern",
+    questionText: "Which figure from the options completes the missing tile marked with '?' in the pattern grid?",
+    imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80",
+    imageCaption: "Visual Spatial Reasoning Grid (3x3 Matrix)",
+    category: "LOGICAL",
+    difficulty: "MEDIUM",
+    points: 10,
+    negativePoints: 2.5,
+    explanation: "Each row rotates the inner polygon 90° clockwise while alternating the shading fill. Option B matches the required rotation and line density.",
+    options: [
+      { id: "oi1a", optionKey: "A", optionText: "Inverted Triangle with Circle", isCorrect: false },
+      { id: "oi1b", optionKey: "B", optionText: "Shaded Pentagon with Dual Lines", isCorrect: true },
+      { id: "oi1c", optionKey: "C", optionText: "Crossed Diamond", isCorrect: false },
+      { id: "oi1d", optionKey: "D", optionText: "Dotted Oval", isCorrect: false },
+    ],
+  },
+  // 3. Train Speed & Distance
   {
     id: "q1",
     title: "Train Speed & Distance",
@@ -30,38 +69,7 @@ const SAMPLE_QUESTIONS = [
       { id: "o1d", optionKey: "D", optionText: "120 seconds", isCorrect: false },
     ],
   },
-  {
-    id: "q2",
-    title: "Work & Time Pipeline",
-    questionText: "A can do a work in 15 days and B in 20 days. If they work on it together for 4 days, then the fraction of the work that is left is:",
-    category: "QUANTITATIVE",
-    difficulty: "EASY",
-    points: 10,
-    negativePoints: 2.5,
-    explanation: "A's 1 day work = 1/15. B's 1 day work = 1/20. (A+B)'s 4 days work = 4 * (7/60) = 7/15. Remaining = 1 - 7/15 = 8/15.",
-    options: [
-      { id: "o2a", optionKey: "A", optionText: "7/15", isCorrect: false },
-      { id: "o2b", optionKey: "B", optionText: "8/15", isCorrect: true },
-      { id: "o2c", optionKey: "C", optionText: "1/10", isCorrect: false },
-      { id: "o2d", optionKey: "D", optionText: "1/5", isCorrect: false },
-    ],
-  },
-  {
-    id: "q3",
-    title: "Number Series Deduction",
-    questionText: "Look at this series: 7, 10, 8, 11, 9, 12, ... What number should come next?",
-    category: "LOGICAL",
-    difficulty: "EASY",
-    points: 10,
-    negativePoints: 0,
-    explanation: "Alternating series: +3, -2, +3, -2, +3, -2. 12 - 2 = 10.",
-    options: [
-      { id: "o3a", optionKey: "A", optionText: "7", isCorrect: false },
-      { id: "o3b", optionKey: "B", optionText: "10", isCorrect: true },
-      { id: "o3c", optionKey: "C", optionText: "12", isCorrect: false },
-      { id: "o3d", optionKey: "D", optionText: "13", isCorrect: false },
-    ],
-  },
+  // 4. Blood Relations Puzzle
   {
     id: "q4",
     title: "Blood Relations Puzzle",
@@ -78,6 +86,7 @@ const SAMPLE_QUESTIONS = [
       { id: "o4d", optionKey: "D", optionText: "Grandfather", isCorrect: false },
     ],
   },
+  // 5. Burning Ropes Brain Teaser
   {
     id: "q5",
     title: "The Burning Ropes Brain Teaser",
@@ -252,6 +261,18 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 <div className="flex items-center gap-3">
                   <Badge variant="outline">Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length}</Badge>
                   <Badge className="bg-primary/10 text-primary border-0">{currentQ.category}</Badge>
+                  {currentQ.latexEquation && (
+                    <Badge variant="secondary" className="gap-1 text-xs">
+                      <Sigma className="w-3 h-3 text-secondary" />
+                      LaTeX Math
+                    </Badge>
+                  )}
+                  {currentQ.imageUrl && (
+                    <Badge variant="secondary" className="gap-1 text-xs">
+                      <ImageIcon className="w-3 h-3 text-emerald-400" />
+                      Diagram Question
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
                   <span>+{currentQ.points} Marks</span>
@@ -265,7 +286,30 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   {currentQ.questionText}
                 </div>
 
-                {/* Radio Choices powered by Zustand */}
+                {/* LaTeX Math Equation Block */}
+                {currentQ.latexEquation && (
+                  <div className="p-5 rounded-xl bg-card/80 border border-primary/30 shadow-inner flex items-center justify-center my-4 overflow-x-auto">
+                    <div className="text-xl font-serif text-primary tracking-wide py-2">
+                      $$\int_{0}^{2} (3x^2 - 4x + 5) \, dx$$
+                    </div>
+                  </div>
+                )}
+
+                {/* Image / Diagram Illustration Block */}
+                {currentQ.imageUrl && (
+                  <div className="rounded-xl border border-border/60 overflow-hidden bg-card/50 p-4 my-4 flex flex-col items-center">
+                    <img
+                      src={currentQ.imageUrl}
+                      alt={currentQ.imageCaption || "Question Diagram"}
+                      className="max-h-64 rounded-lg object-cover shadow-sm mb-2"
+                    />
+                    {currentQ.imageCaption && (
+                      <span className="text-xs text-muted-foreground italic font-medium">{currentQ.imageCaption}</span>
+                    )}
+                  </div>
+                )}
+
+                {/* Radio Choices */}
                 <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3">
                   {currentQ.options.map((opt) => (
                     <div
