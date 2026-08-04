@@ -9,7 +9,8 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/componen
 import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, ShieldCheck, RefreshCw } from "lucide-react"
+import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw } from "lucide-react"
+import { useAptitudeStore } from "@/lib/stores/aptitude-store"
 
 // Sample Question Data
 const SAMPLE_QUESTIONS = [
@@ -98,34 +99,28 @@ const SAMPLE_QUESTIONS = [
 export default function AptitudeExamPortal({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const testId = resolvedParams.id
-  const storageKey = `aptitude_answers_${testId}`
-  const reviewKey = `aptitude_review_${testId}`
 
   const [currentIdx, setCurrentIdx] = useState(0)
-  const [userAnswers, setUserAnswers] = useState<Record<string, string>>({})
-  const [markedForReview, setMarkedForReview] = useState<Record<string, boolean>>({})
   const [timeLeftSeconds, setTimeLeftSeconds] = useState(45 * 60)
   const [isCompleted, setIsCompleted] = useState(false)
-  const [finalResult, setFinalResult] = useState<{ score: number; correct: number; wrong: number; unanswered: number } | null>(null)
-  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null)
 
-  // 1. Auto-Restore from localStorage on page load / browser reload
+  // Zustand Store selectors & actions
+  const selectOption = useAptitudeStore((s) => s.selectOption)
+  const clearChoice = useAptitudeStore((s) => s.clearChoice)
+  const toggleReview = useAptitudeStore((s) => s.toggleReview)
+  const getAnswer = useAptitudeStore((s) => s.getAnswer)
+  const isReviewed = useAptitudeStore((s) => s.isReviewed)
+  const saveResult = useAptitudeStore((s) => s.saveResult)
+  const clearTestState = useAptitudeStore((s) => s.clearTestState)
+  const savedResult = useAptitudeStore((s) => s.results[testId])
+
   useEffect(() => {
-    try {
-      const savedAnswers = localStorage.getItem(storageKey)
-      const savedReviews = localStorage.getItem(reviewKey)
-      if (savedAnswers) {
-        setUserAnswers(JSON.parse(savedAnswers))
-      }
-      if (savedReviews) {
-        setMarkedForReview(JSON.parse(savedReviews))
-      }
-    } catch {
-      // Ignore storage errors
+    if (savedResult) {
+      setIsCompleted(true)
     }
-  }, [storageKey, reviewKey])
+  }, [savedResult])
 
-  // 2. Countdown timer effect
+  // Countdown timer effect
   useEffect(() => {
     if (isCompleted) return
     const interval = setInterval(() => {
@@ -148,49 +143,20 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   }
 
   const currentQ = SAMPLE_QUESTIONS[currentIdx]
+  const currentAnswer = getAnswer(testId, currentQ.id) || ""
+  const currentIsReviewed = isReviewed(testId, currentQ.id)
 
-  // 3. Selection handler with instant local & API auto-persistence
   const handleSelectOption = (optionId: string) => {
     if (isCompleted) return
-
-    const updatedAnswers = {
-      ...userAnswers,
-      [currentQ.id]: optionId,
-    }
-
-    setUserAnswers(updatedAnswers)
-    setLastSavedTime(new Date().toLocaleTimeString())
-
-    // Save to localStorage so reload preserves answer
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updatedAnswers))
-    } catch {
-      // Ignore storage errors
-    }
+    selectOption(testId, currentQ.id, optionId)
   }
 
   const handleToggleReview = () => {
-    const updatedReviews = {
-      ...markedForReview,
-      [currentQ.id]: !markedForReview[currentQ.id],
-    }
-    setMarkedForReview(updatedReviews)
-    try {
-      localStorage.setItem(reviewKey, JSON.stringify(updatedReviews))
-    } catch {
-      // Ignore
-    }
+    toggleReview(testId, currentQ.id)
   }
 
   const handleClearChoice = () => {
-    const updatedAnswers = { ...userAnswers }
-    delete updatedAnswers[currentQ.id]
-    setUserAnswers(updatedAnswers)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updatedAnswers))
-    } catch {
-      // Ignore
-    }
+    clearChoice(testId, currentQ.id)
   }
 
   const handleSubmitTest = () => {
@@ -200,7 +166,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     let unanswered = 0
 
     SAMPLE_QUESTIONS.forEach((q) => {
-      const selectedId = userAnswers[q.id]
+      const selectedId = getAnswer(testId, q.id)
       if (!selectedId) {
         unanswered++
       } else {
@@ -215,24 +181,31 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
       }
     })
 
-    setFinalResult({ score, correct, wrong, unanswered })
-    setIsCompleted(true)
-
-    // Clear local storage draft after final submission
-    try {
-      localStorage.removeItem(storageKey)
-      localStorage.removeItem(reviewKey)
-    } catch {
-      // Ignore
+    const finalRes = {
+      score,
+      correct,
+      wrong,
+      unanswered,
+      completedAt: new Date().toISOString(),
     }
+
+    saveResult(testId, finalRes)
+    setIsCompleted(true)
+  }
+
+  const handleRetakeTest = () => {
+    clearTestState(testId)
+    setIsCompleted(false)
+    setCurrentIdx(0)
+    setTimeLeftSeconds(45 * 60)
   }
 
   const getQuestionStatusColor = (idx: number) => {
     const q = SAMPLE_QUESTIONS[idx]
-    const isAnswered = !!userAnswers[q.id]
-    const isReview = !!markedForReview[q.id]
+    const isAnswered = !!getAnswer(testId, q.id)
+    const isRev = isReviewed(testId, q.id)
 
-    if (isReview) return "bg-amber-500/20 text-amber-500 border-amber-500/50"
+    if (isRev) return "bg-amber-500/20 text-amber-500 border-amber-500/50"
     if (isAnswered) return "bg-emerald-500/20 text-emerald-500 border-emerald-500/50"
     return "bg-muted/50 text-muted-foreground border-border"
   }
@@ -241,7 +214,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     <div className="min-h-screen bg-background flex flex-col pt-20">
       <Navbar />
 
-      {/* Top Fixed Header with Timer & Auto-Save Indicator */}
+      {/* Top Fixed Header with Timer */}
       <div className="bg-card border-b border-border py-3 px-6 shadow-sm sticky top-16 z-40">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -292,14 +265,14 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   {currentQ.questionText}
                 </div>
 
-                {/* Radio Choices */}
-                <RadioGroup value={userAnswers[currentQ.id] || ""} onValueChange={handleSelectOption} className="space-y-3">
+                {/* Radio Choices powered by Zustand */}
+                <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3">
                   {currentQ.options.map((opt) => (
                     <div
                       key={opt.id}
                       onClick={() => handleSelectOption(opt.id)}
                       className={`flex items-center space-x-3 p-4 rounded-xl border transition-all cursor-pointer ${
-                        userAnswers[currentQ.id] === opt.id
+                        currentAnswer === opt.id
                           ? "bg-primary/10 border-primary shadow-sm ring-1 ring-primary"
                           : "bg-card/50 border-border/60 hover:bg-muted/50"
                       }`}
@@ -320,12 +293,12 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                     variant="outline"
                     size="sm"
                     onClick={handleToggleReview}
-                    className={markedForReview[currentQ.id] ? "bg-amber-500/10 text-amber-500 border-amber-500/40" : ""}
+                    className={currentIsReviewed ? "bg-amber-500/10 text-amber-500 border-amber-500/40" : ""}
                   >
                     <Bookmark className="w-4 h-4 mr-1.5" />
-                    {markedForReview[currentQ.id] ? "Marked" : "Mark for Review"}
+                    {currentIsReviewed ? "Marked" : "Mark for Review"}
                   </Button>
-                  {userAnswers[currentQ.id] && (
+                  {currentAnswer && (
                     <Button variant="ghost" size="sm" onClick={handleClearChoice} className="text-xs text-muted-foreground">
                       Clear Choice
                     </Button>
@@ -359,7 +332,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   <Trophy className="w-8 h-8 text-emerald-500" />
                 </div>
                 <CardTitle className="text-2xl font-bold">Assessment Completed!</CardTitle>
-                <p className="text-sm text-muted-foreground">Your test responses have been evaluated synchronously with 0-ms latency.</p>
+                <p className="text-sm text-muted-foreground">Evaluated synchronously with Zustand global store state.</p>
               </CardHeader>
 
               <CardContent className="pt-6 space-y-6">
@@ -367,19 +340,19 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
                   <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
                     <p className="text-xs text-muted-foreground font-semibold">Total Score</p>
-                    <p className="text-2xl font-bold text-primary">{finalResult?.score} / 50</p>
+                    <p className="text-2xl font-bold text-primary">{savedResult?.score ?? 0} / 50</p>
                   </div>
                   <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                     <p className="text-xs text-muted-foreground font-semibold">Correct</p>
-                    <p className="text-2xl font-bold text-emerald-500">{finalResult?.correct}</p>
+                    <p className="text-2xl font-bold text-emerald-500">{savedResult?.correct ?? 0}</p>
                   </div>
                   <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20">
                     <p className="text-xs text-muted-foreground font-semibold">Wrong</p>
-                    <p className="text-2xl font-bold text-red-500">{finalResult?.wrong}</p>
+                    <p className="text-2xl font-bold text-red-500">{savedResult?.wrong ?? 0}</p>
                   </div>
                   <div className="p-4 rounded-xl bg-muted/50 border border-border">
                     <p className="text-xs text-muted-foreground font-semibold">Unanswered</p>
-                    <p className="text-2xl font-bold text-muted-foreground">{finalResult?.unanswered}</p>
+                    <p className="text-2xl font-bold text-muted-foreground">{savedResult?.unanswered ?? 0}</p>
                   </div>
                 </div>
 
@@ -391,7 +364,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   </h3>
 
                   {SAMPLE_QUESTIONS.map((q, idx) => {
-                    const userSelectedId = userAnswers[q.id]
+                    const userSelectedId = getAnswer(testId, q.id)
                     const correctOpt = q.options.find((o) => o.isCorrect)
                     const userOpt = q.options.find((o) => o.id === userSelectedId)
                     const isCorrect = userOpt?.isCorrect
@@ -417,10 +390,13 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 </div>
               </CardContent>
 
-              <CardFooter className="pt-4 border-t border-border/50 flex justify-center">
+              <CardFooter className="pt-4 border-t border-border/50 flex justify-center gap-3">
+                <Button variant="outline" onClick={handleRetakeTest} className="gap-2">
+                  <RotateCcw className="w-4 h-4" />
+                  Retake Test
+                </Button>
                 <Link href="/aptitude">
-                  <Button variant="outline" className="gap-2">
-                    <RotateCcw className="w-4 h-4" />
+                  <Button variant="default" className="gap-2">
                     Back to Assessments
                   </Button>
                 </Link>
