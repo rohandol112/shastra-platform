@@ -254,15 +254,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
             <span className="text-sm font-semibold hidden sm:inline">Internal Candidate Aptitude Assessment</span>
           </div>
 
-          {/* Auto-Save & Timer Display */}
-          <div className="flex items-center gap-4">
-            {lastSavedTime && !isCompleted && (
-              <div className="hidden md:flex items-center gap-1.5 text-xs text-emerald-500 font-medium">
-                <ShieldCheck className="w-4 h-4" />
-                <span>Auto-saved at {lastSavedTime}</span>
-              </div>
-            )}
-
+          {/* Timer & Action Controls */}
+          <div className="flex items-center gap-3">
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono font-bold text-sm ${
               timeLeftSeconds < 300 ? "bg-red-500/10 text-red-500 border-red-500/30 animate-pulse" : "bg-primary/10 text-primary border-primary/30"
             }`}>
