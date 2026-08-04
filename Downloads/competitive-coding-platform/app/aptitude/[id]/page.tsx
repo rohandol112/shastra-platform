@@ -2,7 +2,6 @@
 
 import { useState, useEffect, use } from "react"
 import Link from "next/link"
-import Image from "next/image"
 import { Navbar } from "@/components/ui/navbar"
 import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
@@ -10,10 +9,11 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/componen
 import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma } from "lucide-react"
+import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, Sparkles, CheckCircle2 } from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
+import { KatexRenderer } from "@/components/ui/katex-renderer"
 
-// Sample Question Data including LaTeX Math & Image-Based Questions
+// Sample Question Data with KaTeX & Diagram Support
 const SAMPLE_QUESTIONS = [
   // 1. LaTeX Math Definite Integral Question
   {
@@ -214,9 +214,9 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     const isAnswered = !!getAnswer(testId, q.id)
     const isRev = isReviewed(testId, q.id)
 
-    if (isRev) return "bg-amber-500/20 text-amber-500 border-amber-500/50"
-    if (isAnswered) return "bg-emerald-500/20 text-emerald-500 border-emerald-500/50"
-    return "bg-muted/50 text-muted-foreground border-border"
+    if (isRev) return "bg-amber-500/20 text-amber-500 border-amber-500/50 shadow-sm"
+    if (isAnswered) return "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-sm"
+    return "bg-card/60 text-muted-foreground border-border/80 hover:bg-muted/50"
   }
 
   return (
@@ -224,28 +224,30 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
       <Navbar />
 
       {/* Top Fixed Header with Timer */}
-      <div className="bg-card border-b border-border py-3 px-6 shadow-sm sticky top-16 z-40">
+      <div className="bg-card/90 backdrop-blur-md border-b border-border py-3.5 px-6 shadow-md sticky top-16 z-40">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/aptitude">
-              <Button variant="ghost" size="sm" className="gap-1.5 text-xs">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
                 <ArrowLeft className="w-4 h-4" />
                 Exit Test
               </Button>
             </Link>
-            <span className="text-sm font-semibold hidden sm:inline">Internal Candidate Aptitude Assessment</span>
+            <span className="text-sm font-bold tracking-tight hidden sm:inline text-foreground">
+              Internal Candidate Aptitude Assessment
+            </span>
           </div>
 
           {/* Timer & Action Controls */}
           <div className="flex items-center gap-3">
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono font-bold text-sm ${
+            <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border font-mono font-bold text-sm shadow-inner transition-all ${
               timeLeftSeconds < 300 ? "bg-red-500/10 text-red-500 border-red-500/30 animate-pulse" : "bg-primary/10 text-primary border-primary/30"
             }`}>
               <Clock className="w-4 h-4" />
               <span>{formatTimer(timeLeftSeconds)}</span>
             </div>
 
-            <Button onClick={handleSubmitTest} disabled={isCompleted} variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+            <Button onClick={handleSubmitTest} disabled={isCompleted} size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-md shadow-emerald-600/20">
               Submit Test
             </Button>
           </div>
@@ -256,52 +258,56 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
         {/* Main Question Area (3 cols) */}
         <div className="lg:col-span-3 space-y-6">
           {!isCompleted ? (
-            <Card className="border border-border shadow-sm">
+            <Card className="border border-border/70 shadow-md bg-card/70 backdrop-blur-xl">
               <CardHeader className="flex flex-row items-center justify-between border-b border-border/50 pb-4">
-                <div className="flex items-center gap-3">
-                  <Badge variant="outline">Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length}</Badge>
-                  <Badge className="bg-primary/10 text-primary border-0">{currentQ.category}</Badge>
+                <div className="flex items-center gap-2.5">
+                  <Badge variant="outline" className="font-mono text-xs px-2.5 py-0.5 border-border/80 bg-muted/30">
+                    Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length}
+                  </Badge>
+                  <Badge className="bg-primary/15 text-primary hover:bg-primary/20 border-0 font-semibold text-xs">
+                    {currentQ.category}
+                  </Badge>
                   {currentQ.latexEquation && (
-                    <Badge variant="secondary" className="gap-1 text-xs">
-                      <Sigma className="w-3 h-3 text-secondary" />
+                    <Badge variant="secondary" className="gap-1 text-xs bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                      <Sigma className="w-3.5 h-3.5" />
                       LaTeX Math
                     </Badge>
                   )}
                   {currentQ.imageUrl && (
-                    <Badge variant="secondary" className="gap-1 text-xs">
-                      <ImageIcon className="w-3 h-3 text-emerald-400" />
+                    <Badge variant="secondary" className="gap-1 text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      <ImageIcon className="w-3.5 h-3.5" />
                       Diagram Question
                     </Badge>
                   )}
                 </div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                  <span>+{currentQ.points} Marks</span>
+                <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
+                  <span className="text-emerald-400">+{currentQ.points} Marks</span>
                   {currentQ.negativePoints > 0 && <span className="text-red-400">(-{currentQ.negativePoints})</span>}
                 </div>
               </CardHeader>
 
               <CardContent className="pt-6 space-y-6">
                 {/* Question Statement */}
-                <div className="text-base font-semibold text-foreground leading-relaxed">
+                <div className="text-lg font-semibold text-foreground leading-relaxed">
                   {currentQ.questionText}
                 </div>
 
-                {/* LaTeX Math Equation Block */}
+                {/* KaTeX Rendered LaTeX Math Equation Block */}
                 {currentQ.latexEquation && (
-                  <div className="p-5 rounded-xl bg-card/80 border border-primary/30 shadow-inner flex items-center justify-center my-4 overflow-x-auto">
-                    <div className="text-xl font-serif text-primary tracking-wide py-2">
-                      $$\int_{0}^{2} (3x^2 - 4x + 5) \, dx$$
+                  <div className="my-6 p-6 rounded-2xl bg-gradient-to-br from-primary/10 via-card to-secondary/10 border border-primary/30 shadow-lg flex flex-col items-center justify-center">
+                    <div className="text-2xl py-3 text-primary tracking-wide">
+                      <KatexRenderer equation={currentQ.latexEquation} displayMode={true} />
                     </div>
                   </div>
                 )}
 
                 {/* Image / Diagram Illustration Block */}
                 {currentQ.imageUrl && (
-                  <div className="rounded-xl border border-border/60 overflow-hidden bg-card/50 p-4 my-4 flex flex-col items-center">
+                  <div className="my-6 rounded-2xl border border-border/60 overflow-hidden bg-card/60 p-4 flex flex-col items-center shadow-inner">
                     <img
                       src={currentQ.imageUrl}
                       alt={currentQ.imageCaption || "Question Diagram"}
-                      className="max-h-64 rounded-lg object-cover shadow-sm mb-2"
+                      className="max-h-72 rounded-xl object-cover shadow-md mb-2 border border-border/40"
                     />
                     {currentQ.imageCaption && (
                       <span className="text-xs text-muted-foreground italic font-medium">{currentQ.imageCaption}</span>
@@ -309,25 +315,32 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   </div>
                 )}
 
-                {/* Radio Choices */}
-                <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3">
-                  {currentQ.options.map((opt) => (
-                    <div
-                      key={opt.id}
-                      onClick={() => handleSelectOption(opt.id)}
-                      className={`flex items-center space-x-3 p-4 rounded-xl border transition-all cursor-pointer ${
-                        currentAnswer === opt.id
-                          ? "bg-primary/10 border-primary shadow-sm ring-1 ring-primary"
-                          : "bg-card/50 border-border/60 hover:bg-muted/50"
-                      }`}
-                    >
-                      <RadioGroupItem value={opt.id} id={opt.id} />
-                      <Label htmlFor={opt.id} className="cursor-pointer flex items-center gap-3 text-sm font-medium w-full">
-                        <span className="font-bold text-primary">{opt.optionKey}.</span>
-                        <span>{opt.optionText}</span>
-                      </Label>
-                    </div>
-                  ))}
+                {/* Styled Radio Choice Cards */}
+                <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3.5">
+                  {currentQ.options.map((opt) => {
+                    const isSelected = currentAnswer === opt.id
+                    return (
+                      <div
+                        key={opt.id}
+                        onClick={() => handleSelectOption(opt.id)}
+                        className={`flex items-center space-x-3.5 p-4 rounded-xl border transition-all duration-200 cursor-pointer ${
+                          isSelected
+                            ? "bg-primary/15 border-primary shadow-md shadow-primary/10 ring-1 ring-primary"
+                            : "bg-card/50 border-border/70 hover:bg-muted/40 hover:border-border"
+                        }`}
+                      >
+                        <RadioGroupItem value={opt.id} id={opt.id} />
+                        <Label htmlFor={opt.id} className="cursor-pointer flex items-center gap-3.5 text-sm font-medium w-full">
+                          <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
+                            isSelected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                          }`}>
+                            {opt.optionKey}
+                          </span>
+                          <span className="text-foreground text-sm font-semibold">{opt.optionText}</span>
+                        </Label>
+                      </div>
+                    )
+                  })}
                 </RadioGroup>
               </CardContent>
 
@@ -343,7 +356,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                     {currentIsReviewed ? "Marked" : "Mark for Review"}
                   </Button>
                   {currentAnswer && (
-                    <Button variant="ghost" size="sm" onClick={handleClearChoice} className="text-xs text-muted-foreground">
+                    <Button variant="ghost" size="sm" onClick={handleClearChoice} className="text-xs text-muted-foreground hover:text-foreground">
                       Clear Choice
                     </Button>
                   )}
@@ -376,7 +389,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   <Trophy className="w-8 h-8 text-emerald-500" />
                 </div>
                 <CardTitle className="text-2xl font-bold">Assessment Completed!</CardTitle>
-                <p className="text-sm text-muted-foreground">Evaluated synchronously with Zustand global store state.</p>
+                <p className="text-sm text-muted-foreground">Evaluated synchronously with KaTeX Math rendering.</p>
               </CardHeader>
 
               <CardContent className="pt-6 space-y-6">
@@ -422,6 +435,11 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                           </span>
                         </div>
                         <p className="text-sm font-medium">{q.questionText}</p>
+                        {q.latexEquation && (
+                          <div className="py-2">
+                            <KatexRenderer equation={q.latexEquation} displayMode={false} />
+                          </div>
+                        )}
                         <div className="text-xs text-muted-foreground pt-1">
                           <span className="font-semibold text-emerald-400">Correct Answer:</span> {correctOpt?.optionKey}. {correctOpt?.optionText}
                         </div>
@@ -481,7 +499,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   <span>Marked for Review</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded bg-muted border border-border" />
+                  <div className="w-3 h-3 rounded bg-card/60 border border-border/80" />
                   <span>Unanswered</span>
                 </div>
               </div>
