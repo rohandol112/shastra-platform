@@ -2,14 +2,13 @@
 
 import { useState, useEffect, use } from "react"
 import Link from "next/link"
-import { Navbar } from "@/components/ui/navbar"
 import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, ShieldCheck, Lock } from "lucide-react"
+import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, ShieldCheck, Lock, Brain } from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
 import { KatexRenderer } from "@/components/ui/katex-renderer"
 
@@ -125,7 +124,6 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   const clearTestState = useAptitudeStore((s) => s.clearTestState)
   const savedResult = useAptitudeStore((s) => s.results[testId])
 
-  // Mount effect to eliminate Next.js Hydration Mismatch
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -247,39 +245,42 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     return "bg-card/60 text-muted-foreground border-border/80 hover:bg-muted/50"
   }
 
-  // Prevent SSR Hydration Mismatch by returning skeleton loading until mounted
   if (!mounted) {
     return (
-      <div className="min-h-screen bg-background flex flex-col pt-20">
-        <Navbar />
+      <div className="min-h-screen bg-background flex flex-col">
+        <div className="h-16 border-b border-border bg-card/80 animate-pulse" />
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
           <div className="h-96 rounded-2xl border border-border bg-card/40 animate-pulse p-8" />
         </main>
-        <Footer />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col pt-20">
-      <Navbar />
-
-      {/* Top Fixed Header with Wall-Clock Timer */}
-      <div className="bg-card/90 backdrop-blur-md border-b border-border py-3.5 px-6 shadow-md sticky top-16 z-40">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Distraction-Free Unified Exam Header (Sticky top-0 z-50) */}
+      <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-card/95 backdrop-blur-xl px-6 py-3.5 shadow-md">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          {/* Brand Logo & Back to Assessments */}
+          <div className="flex items-center gap-4">
             <Link href="/aptitude">
-              <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
                 <ArrowLeft className="w-4 h-4" />
-                Exit Test
+                Exit Assessment
               </Button>
             </Link>
-            <span className="text-sm font-bold tracking-tight hidden sm:inline text-foreground">
-              Internal Candidate Aptitude Assessment
-            </span>
+            <div className="h-4 w-px bg-border hidden sm:block" />
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-primary/20 flex items-center justify-center text-primary">
+                <Brain className="w-4 h-4" />
+              </div>
+              <span className="text-sm font-bold tracking-tight text-foreground hidden sm:inline">
+                Internal Candidate Aptitude Assessment
+              </span>
+            </div>
           </div>
 
-          {/* Wall-Clock Precision Timer & Submit */}
+          {/* Wall-Clock Precision Timer & Submit Test Button */}
           <div className="flex items-center gap-3">
             <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border font-mono font-bold text-sm shadow-inner transition-all ${
               timeLeftSeconds < 300 ? "bg-red-500/10 text-red-500 border-red-500/30 animate-pulse" : "bg-primary/10 text-primary border-primary/30"
@@ -293,7 +294,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
             </Button>
           </div>
         </div>
-      </div>
+      </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-4 gap-8">
         {/* Main Question Area (3 cols) */}
