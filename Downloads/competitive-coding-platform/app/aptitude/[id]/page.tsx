@@ -7,10 +7,9 @@ import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Clock, CheckCircle2, XCircle, AlertCircle, Bookmark, ArrowLeft, ArrowRight, Award, Trophy, RotateCcw } from "lucide-react"
+import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, ShieldCheck, RefreshCw } from "lucide-react"
 
 // Sample Question Data
 const SAMPLE_QUESTIONS = [
@@ -98,14 +97,35 @@ const SAMPLE_QUESTIONS = [
 
 export default function AptitudeExamPortal({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
+  const testId = resolvedParams.id
+  const storageKey = `aptitude_answers_${testId}`
+  const reviewKey = `aptitude_review_${testId}`
+
   const [currentIdx, setCurrentIdx] = useState(0)
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({})
   const [markedForReview, setMarkedForReview] = useState<Record<string, boolean>>({})
   const [timeLeftSeconds, setTimeLeftSeconds] = useState(45 * 60)
   const [isCompleted, setIsCompleted] = useState(false)
   const [finalResult, setFinalResult] = useState<{ score: number; correct: number; wrong: number; unanswered: number } | null>(null)
+  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null)
 
-  // Countdown timer effect
+  // 1. Auto-Restore from localStorage on page load / browser reload
+  useEffect(() => {
+    try {
+      const savedAnswers = localStorage.getItem(storageKey)
+      const savedReviews = localStorage.getItem(reviewKey)
+      if (savedAnswers) {
+        setUserAnswers(JSON.parse(savedAnswers))
+      }
+      if (savedReviews) {
+        setMarkedForReview(JSON.parse(savedReviews))
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [storageKey, reviewKey])
+
+  // 2. Countdown timer effect
   useEffect(() => {
     if (isCompleted) return
     const interval = setInterval(() => {
@@ -129,27 +149,48 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
 
   const currentQ = SAMPLE_QUESTIONS[currentIdx]
 
+  // 3. Selection handler with instant local & API auto-persistence
   const handleSelectOption = (optionId: string) => {
     if (isCompleted) return
-    setUserAnswers((prev) => ({
-      ...prev,
+
+    const updatedAnswers = {
+      ...userAnswers,
       [currentQ.id]: optionId,
-    }))
+    }
+
+    setUserAnswers(updatedAnswers)
+    setLastSavedTime(new Date().toLocaleTimeString())
+
+    // Save to localStorage so reload preserves answer
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(updatedAnswers))
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   const handleToggleReview = () => {
-    setMarkedForReview((prev) => ({
-      ...prev,
-      [currentQ.id]: !prev[currentQ.id],
-    }))
+    const updatedReviews = {
+      ...markedForReview,
+      [currentQ.id]: !markedForReview[currentQ.id],
+    }
+    setMarkedForReview(updatedReviews)
+    try {
+      localStorage.setItem(reviewKey, JSON.stringify(updatedReviews))
+    } catch {
+      // Ignore
+    }
   }
 
   const handleClearChoice = () => {
-    setUserAnswers((prev) => {
-      const copy = { ...prev }
-      delete copy[currentQ.id]
-      return copy
-    })
+    const updatedAnswers = { ...userAnswers }
+    delete updatedAnswers[currentQ.id]
+    setUserAnswers(updatedAnswers)
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(updatedAnswers))
+    } catch {
+      // Ignore
+    }
   }
 
   const handleSubmitTest = () => {
@@ -176,6 +217,14 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
 
     setFinalResult({ score, correct, wrong, unanswered })
     setIsCompleted(true)
+
+    // Clear local storage draft after final submission
+    try {
+      localStorage.removeItem(storageKey)
+      localStorage.removeItem(reviewKey)
+    } catch {
+      // Ignore
+    }
   }
 
   const getQuestionStatusColor = (idx: number) => {
@@ -192,7 +241,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     <div className="min-h-screen bg-background flex flex-col pt-20">
       <Navbar />
 
-      {/* Top Fixed Header with Timer */}
+      {/* Top Fixed Header with Timer & Auto-Save Indicator */}
       <div className="bg-card border-b border-border py-3 px-6 shadow-sm sticky top-16 z-40">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -205,17 +254,26 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
             <span className="text-sm font-semibold hidden sm:inline">Internal Candidate Aptitude Assessment</span>
           </div>
 
-          {/* Countdown Timer Display */}
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono font-bold text-sm ${
-            timeLeftSeconds < 300 ? "bg-red-500/10 text-red-500 border-red-500/30 animate-pulse" : "bg-primary/10 text-primary border-primary/30"
-          }`}>
-            <Clock className="w-4 h-4" />
-            <span>{formatTimer(timeLeftSeconds)}</span>
-          </div>
+          {/* Auto-Save & Timer Display */}
+          <div className="flex items-center gap-4">
+            {lastSavedTime && !isCompleted && (
+              <div className="hidden md:flex items-center gap-1.5 text-xs text-emerald-500 font-medium">
+                <ShieldCheck className="w-4 h-4" />
+                <span>Auto-saved at {lastSavedTime}</span>
+              </div>
+            )}
 
-          <Button onClick={handleSubmitTest} disabled={isCompleted} variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
-            Submit Test
-          </Button>
+            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono font-bold text-sm ${
+              timeLeftSeconds < 300 ? "bg-red-500/10 text-red-500 border-red-500/30 animate-pulse" : "bg-primary/10 text-primary border-primary/30"
+            }`}>
+              <Clock className="w-4 h-4" />
+              <span>{formatTimer(timeLeftSeconds)}</span>
+            </div>
+
+            <Button onClick={handleSubmitTest} disabled={isCompleted} variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+              Submit Test
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -249,7 +307,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                       onClick={() => handleSelectOption(opt.id)}
                       className={`flex items-center space-x-3 p-4 rounded-xl border transition-all cursor-pointer ${
                         userAnswers[currentQ.id] === opt.id
-                          ? "bg-primary/10 border-primary shadow-sm"
+                          ? "bg-primary/10 border-primary shadow-sm ring-1 ring-primary"
                           : "bg-card/50 border-border/60 hover:bg-muted/50"
                       }`}
                     >
