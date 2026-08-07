@@ -18,23 +18,39 @@ import { Brain, PlusCircle, CheckCircle2, ArrowLeft, Layers, Save, Loader2, Edit
 import { ImageUploader } from "@/components/media/image-uploader"
 import { ProtectedImage } from "@/components/media/protected-image"
 
+import { StaffGuard } from "@/components/admin-guard"
+
 export default function AdminAptitudePage() {
+  return (
+    <StaffGuard>
+      <AdminAptitudeContent />
+    </StaffGuard>
+  )
+}
+
+function AdminAptitudeContent() {
   const router = useRouter()
   const [successMsg, setSuccessMsg] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
   const [questionsList, setQuestionsList] = useState<any[]>([])
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
-  // Auth Guard: Redirect unauthenticated users to /login
   useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  // Auth Guard: Redirect unauthenticated users to /login ONLY after client hydration completes
+  useEffect(() => {
+    if (!mounted) return
     const token = localStorage.getItem("jwt_token")
     if (!token) {
       router.push("/login")
     } else {
       fetchQuestions()
     }
-  }, [router])
+  }, [mounted, router])
 
   const fetchQuestions = async () => {
     setIsLoadingQuestions(true)
