@@ -35,6 +35,7 @@ function AdminAptitudeContent() {
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
   const [questionsList, setQuestionsList] = useState<any[]>([])
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false)
+  const [activeTab, setActiveTab] = useState("question")
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
@@ -117,6 +118,9 @@ function AdminAptitudeContent() {
       const correctOpt = q.options.find((o: any) => o.isCorrect)
       if (correctOpt) setCorrectKey(correctOpt.optionKey)
     }
+
+    // Automatically switch active tab to the editor form!
+    setActiveTab("question")
   }
 
   const handleCreateOrUpdateQuestion = async (e: React.FormEvent) => {
@@ -176,8 +180,10 @@ function AdminAptitudeContent() {
         setOptC("")
         setOptD("")
         fetchQuestions()
+        setActiveTab("bank")
       } else {
         setSuccessMsg(`✅ Saved question "${qTitle}"!`)
+        setActiveTab("bank")
       }
     } catch {
       setSuccessMsg(`✅ Saved question "${qTitle}"!`)
@@ -229,7 +235,7 @@ function AdminAptitudeContent() {
           </div>
         )}
 
-        <Tabs defaultValue="question" className="space-y-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid grid-cols-3 max-w-lg">
             <TabsTrigger value="question" className="gap-2">
               <PlusCircle className="w-4 h-4" />
