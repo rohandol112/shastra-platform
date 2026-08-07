@@ -1366,9 +1366,25 @@ export const mediaApi = {
       return mediaId
     }
     const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    return `${apiBase}/api/media/${mediaId}`
+  },
+
+  async fetchProtectedImage(mediaId: string): Promise<string> {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
     const token = typeof window !== "undefined" ? localStorage.getItem("jwt_token") : ""
-    const query = token ? `?token=${encodeURIComponent(token)}` : ""
-    return `${apiBase}/api/media/${mediaId}${query}`
+
+    const res = await fetch(`${apiBase}/api/media/${mediaId}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+
+    if (!res.ok) {
+      throw new Error(`Failed to load protected image: HTTP ${res.status}`)
+    }
+
+    const blob = await res.blob()
+    return URL.createObjectURL(blob)
   },
 }
 
