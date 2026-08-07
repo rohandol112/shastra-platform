@@ -1003,7 +1003,21 @@ function AdminAptitudeContent() {
                         <Label className="font-semibold text-sm">Public Visibility & Status</Label>
                         <p className="text-xs text-muted-foreground">Sets test status to PUBLISHED (true) or DRAFT (false)</p>
                       </div>
-                      <Switch checked={isPublic} onCheckedChange={setIsPublic} />
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isPublic}
+                        onClick={() => setIsPublic(!isPublic)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                          isPublic ? "bg-primary" : "bg-muted"
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-lg ring-0 transition duration-200 ease-in-out ${
+                            isPublic ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
                     </div>
                   </div>
 
