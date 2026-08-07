@@ -1115,7 +1115,13 @@ function AdminAptitudeContent() {
                             }`}
                           >
                             <div className="flex items-center gap-3">
-                              <Checkbox checked={isChecked} onCheckedChange={() => handleToggleQuestionSelection(q.id)} />
+                              <div
+                                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
+                                  isChecked ? "bg-primary border-primary text-primary-foreground" : "border-input bg-card/50"
+                                }`}
+                              >
+                                {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                              </div>
                               <div>
                                 <span className="font-bold text-foreground text-sm">{q.title}</span>
                                 <p className="text-muted-foreground line-clamp-1 text-xs">{q.questionText}</p>
