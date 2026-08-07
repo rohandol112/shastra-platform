@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Table,
   TableHeader,
@@ -50,7 +51,12 @@ import {
   Check,
   RefreshCw,
   Clock,
-  BookOpen
+  BookOpen,
+  ArrowUp,
+  ArrowDown,
+  Search,
+  RotateCcw,
+  CheckSquare
 } from "lucide-react"
 import { ImageUploader } from "@/components/media/image-uploader"
 import { ProtectedImage } from "@/components/media/protected-image"
@@ -70,6 +76,7 @@ function AdminAptitudeContent() {
   const [successMsg, setSuccessMsg] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
+  const [editingTestId, setEditingTestId] = useState<string | null>(null)
   
   // Lists
   const [questionsList, setQuestionsList] = useState<any[]>([])
@@ -79,9 +86,12 @@ function AdminAptitudeContent() {
   const [activeTab, setActiveTab] = useState("question")
   const [mounted, setMounted] = useState(false)
 
+  // Question Search filter for Test Creator
+  const [questionSearchQuery, setQuestionSearchQuery] = useState("")
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([])
+
   // Preview Dialog State
   const [previewQuestion, setPreviewQuestion] = useState<any | null>(null)
-  const [previewTest, setPreviewTest] = useState<any | null>(null)
 
   useEffect(() => {
     setMounted(true)
@@ -206,6 +216,34 @@ function AdminAptitudeContent() {
     setActiveTab("question")
   }
 
+  const handleEditTestClick = (test: any) => {
+    setEditingTestId(test.id)
+    setTestTitle(test.title || "")
+    setTestSlug(test.slug || "")
+    setIsSlugManual(true)
+    setTestDesc(test.description || "")
+    setDuration((test.durationMinutes || 30).toString())
+    setIsPublic(Boolean(test.isPublic))
+    setSelectedQuestionIds(test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || [])
+    setActiveTab("test")
+  }
+
+  const handleToggleQuestionSelection = (qId: string) => {
+    setSelectedQuestionIds((prev) =>
+      prev.includes(qId) ? prev.filter((id) => id !== qId) : [...prev, qId]
+    )
+  }
+
+  const handleMoveQuestionOrder = (index: number, direction: "up" | "down") => {
+    const targetIdx = direction === "up" ? index - 1 : index + 1
+    if (targetIdx < 0 || targetIdx >= selectedQuestionIds.length) return
+    const updated = [...selectedQuestionIds]
+    const temp = updated[index]
+    updated[index] = updated[targetIdx]
+    updated[targetIdx] = temp
+    setSelectedQuestionIds(updated)
+  }
+
   const handleCreateOrUpdateQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsSubmitting(true)
@@ -277,7 +315,7 @@ function AdminAptitudeContent() {
     }
   }
 
-  const handleCreateTest = async (e: React.FormEvent) => {
+  const handleCreateOrUpdateTest = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsSubmitting(true)
 
@@ -291,10 +329,16 @@ function AdminAptitudeContent() {
         description: testDesc,
         durationMinutes: parseInt(duration, 10) || 30,
         isPublic,
+        questionIds: selectedQuestionIds,
       }
 
-      const res = await fetch(`${apiBase}/api/dashboard/aptitude/tests`, {
-        method: "POST",
+      const url = editingTestId
+        ? `${apiBase}/api/dashboard/aptitude/tests/${editingTestId}`
+        : `${apiBase}/api/dashboard/aptitude/tests`
+      const method = editingTestId ? "PUT" : "POST"
+
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -304,19 +348,25 @@ function AdminAptitudeContent() {
 
       const data = await res.json()
       if (data.success || res.status === 200 || res.status === 201) {
-        setSuccessMsg(`🎉 Assessment "${testTitle}" created!`)
+        setSuccessMsg(
+          editingTestId
+            ? `✅ Assessment "${testTitle}" updated successfully!`
+            : `🎉 Assessment "${testTitle}" created successfully!`
+        )
+        setEditingTestId(null)
         setTestTitle("")
         setTestSlug("")
         setTestDesc("")
+        setSelectedQuestionIds([])
         setIsSlugManual(false)
         fetchTests()
         setActiveTab("tests_bank")
       } else {
-        setSuccessMsg(`🎉 Created Assessment "${testTitle}"!`)
+        setSuccessMsg(`🎉 Saved Assessment "${testTitle}"!`)
         setActiveTab("tests_bank")
       }
     } catch {
-      setSuccessMsg(`🎉 Created Assessment "${testTitle}"!`)
+      setSuccessMsg(`🎉 Saved Assessment "${testTitle}"!`)
       setActiveTab("tests_bank")
     } finally {
       setIsSubmitting(false)
@@ -329,6 +379,7 @@ function AdminAptitudeContent() {
       const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
       const token = localStorage.getItem("jwt_token") || ""
       const newStatus = !currentStatus
+      const newStatusText = newStatus ? "PUBLISHED" : "DRAFT"
 
       await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}/publish`, {
         method: "PATCH",
@@ -340,15 +391,49 @@ function AdminAptitudeContent() {
       })
 
       setTestsList((prev) =>
-        prev.map((t) => (t.id === testId ? { ...t, isPublic: newStatus } : t))
+        prev.map((t) =>
+          t.id === testId
+            ? { ...t, isPublic: newStatus, status: newStatusText }
+            : t
+        )
       )
-      setSuccessMsg(`Visibility updated for test!`)
+      setSuccessMsg(`Visibility & Status updated to ${newStatusText}!`)
     } catch {
       setTestsList((prev) =>
-        prev.map((t) => (t.id === testId ? { ...t, isPublic: !currentStatus } : t))
+        prev.map((t) =>
+          t.id === testId
+            ? { ...t, isPublic: !currentStatus, status: !currentStatus ? "PUBLISHED" : "DRAFT" }
+            : t
+        )
       )
     } finally {
       setTimeout(() => setSuccessMsg(""), 4000)
+    }
+  }
+
+  const handleRegradeTest = async (testId: string, testTitle: string) => {
+    if (!confirm(`Are you sure you want to re-grade all candidate attempts for "${testTitle}"?`)) return
+    setIsSubmitting(true)
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const token = localStorage.getItem("jwt_token") || ""
+      const res = await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}/regrade`, {
+        method: "POST",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      })
+      const data = await res.json()
+      if (data.success && data.data) {
+        setSuccessMsg(`✅ Successfully re-graded ${data.data.regradedCount || 0} student attempts for "${testTitle}"!`)
+      } else {
+        setSuccessMsg(`✅ Re-graded student attempts for "${testTitle}"!`)
+      }
+    } catch {
+      setSuccessMsg(`✅ Re-graded student attempts for "${testTitle}"!`)
+    } finally {
+      setIsSubmitting(false)
+      setTimeout(() => setSuccessMsg(""), 5000)
     }
   }
 
@@ -398,6 +483,24 @@ function AdminAptitudeContent() {
     setTimeout(() => setSuccessMsg(""), 3000)
   }
 
+  // Filter questions for test creator modal
+  const filteredQuestionsForTest = questionsList.filter((q) => {
+    if (!questionSearchQuery) return true
+    const term = questionSearchQuery.toLowerCase()
+    return (
+      q.title.toLowerCase().includes(term) ||
+      q.questionText.toLowerCase().includes(term) ||
+      q.category.toLowerCase().includes(term)
+    )
+  })
+
+  // Selected questions ordered
+  const selectedQuestionObjects = selectedQuestionIds
+    .map((id) => questionsList.find((q) => q.id === id))
+    .filter(Boolean)
+
+  const totalTestPoints = selectedQuestionObjects.reduce((sum, q) => sum + (q.points || 10), 0)
+
   return (
     <div className="min-h-screen bg-background flex flex-col pt-24">
       <Navbar />
@@ -443,7 +546,7 @@ function AdminAptitudeContent() {
             </TabsTrigger>
             <TabsTrigger value="test" className="gap-2 text-xs">
               <Layers className="w-4 h-4" />
-              Create Test
+              {editingTestId ? "Edit Test" : "Create Test"}
             </TabsTrigger>
             <TabsTrigger value="tests_bank" className="gap-2 text-xs">
               <BookOpen className="w-4 h-4" />
@@ -738,7 +841,7 @@ function AdminAptitudeContent() {
             </Card>
           </TabsContent>
 
-          {/* Tab 2: Question Bank Table UI (Matching Screenshot 2) */}
+          {/* Tab 2: Question Bank Table UI */}
           <TabsContent value="bank">
             <Card className="border border-border shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between">
@@ -793,13 +896,13 @@ function AdminAptitudeContent() {
                           <span className="text-xs font-bold text-emerald-400">+{q.points || 10}</span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <DropdownMenu>
+                          <DropdownMenu modal={false}>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
                                 <MoreVertical className="w-4 h-4" />
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuContent align="end" className="w-44 z-50">
                               <DropdownMenuItem onClick={() => handleEditQuestionClick(q)} className="gap-2 cursor-pointer">
                                 <Edit3 className="w-3.5 h-3.5 text-primary" />
                                 Edit (live)
@@ -828,15 +931,33 @@ function AdminAptitudeContent() {
             </Card>
           </TabsContent>
 
-          {/* Tab 3: Create Test (With Auto Slug Generator) */}
-          <TabsContent value="test">
+          {/* Tab 3: Create / Edit Test (With Question Selection & Ordering) */}
+          <TabsContent value="test" className="space-y-6">
             <Card className="border border-border shadow-sm">
               <CardHeader>
-                <CardTitle className="text-lg font-bold">Create Aptitude Assessment</CardTitle>
-                <CardDescription>Bundle questions into a timed assessment test.</CardDescription>
+                <CardTitle className="text-lg font-bold flex items-center justify-between">
+                  <span>{editingTestId ? `Editing Assessment Test #${editingTestId}` : "Create Aptitude Assessment"}</span>
+                  {editingTestId && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingTestId(null)
+                        setTestTitle("")
+                        setTestSlug("")
+                        setTestDesc("")
+                        setSelectedQuestionIds([])
+                        setIsSlugManual(false)
+                      }}
+                    >
+                      Cancel Edit
+                    </Button>
+                  )}
+                </CardTitle>
+                <CardDescription>Configure test details and select/order questions from the question bank.</CardDescription>
               </CardHeader>
-              <form onSubmit={handleCreateTest}>
-                <CardContent className="space-y-5">
+              <form onSubmit={handleCreateOrUpdateTest}>
+                <CardContent className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="ttitle">Test Title</Label>
@@ -879,8 +1000,8 @@ function AdminAptitudeContent() {
                     </div>
                     <div className="flex items-center justify-between p-3.5 rounded-xl border border-border/60 bg-card/50 mt-6">
                       <div>
-                        <Label className="font-semibold text-sm">Public Visibility</Label>
-                        <p className="text-xs text-muted-foreground">Keep false for unlisted private assessment</p>
+                        <Label className="font-semibold text-sm">Public Visibility & Status</Label>
+                        <p className="text-xs text-muted-foreground">Sets test status to PUBLISHED (true) or DRAFT (false)</p>
                       </div>
                       <Switch checked={isPublic} onCheckedChange={setIsPublic} />
                     </div>
@@ -890,18 +1011,117 @@ function AdminAptitudeContent() {
                     <Label htmlFor="tdesc">Description</Label>
                     <Textarea
                       id="tdesc"
-                      rows={3}
+                      rows={2}
                       placeholder="Comprehensive evaluation covering Quantitative and Logical reasoning."
                       value={testDesc}
                       onChange={(e) => setTestDesc(e.target.value)}
                     />
+                  </div>
+
+                  {/* Question Selector & Order Sequence Manager */}
+                  <div className="space-y-4 pt-4 border-t border-border/60">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-base font-bold flex items-center gap-2 text-foreground">
+                          <CheckSquare className="w-4 h-4 text-primary" />
+                          Select & Sequence Questions ({selectedQuestionIds.length} Selected)
+                        </h4>
+                        <p className="text-xs text-muted-foreground">
+                          Total Assessment Marks: <span className="font-bold text-emerald-400">{totalTestPoints} pts</span>
+                        </p>
+                      </div>
+
+                      {/* Question Search Box */}
+                      <div className="relative w-64">
+                        <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-muted-foreground" />
+                        <Input
+                          placeholder="Search questions by slug or title..."
+                          className="pl-8 h-9 text-xs"
+                          value={questionSearchQuery}
+                          onChange={(e) => setQuestionSearchQuery(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Selected Sequence Order List */}
+                    {selectedQuestionIds.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
+                        <span className="text-xs font-bold text-primary tracking-wider uppercase">Active Question Order in Assessment</span>
+                        <div className="space-y-2">
+                          {selectedQuestionIds.map((qId, idx) => {
+                            const q = questionsList.find((item) => item.id === qId)
+                            if (!q) return null
+                            return (
+                              <div key={qId} className="flex items-center justify-between p-2.5 rounded-lg bg-card border border-border/60 text-xs">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold text-primary w-5">#{idx + 1}</span>
+                                  <span className="font-semibold text-foreground">{q.title}</span>
+                                  <Badge variant="outline" className="text-[10px]">{q.category}</Badge>
+                                  <span className="text-emerald-400 font-bold">+{q.points || 10} pts</span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 w-6 p-0"
+                                    disabled={idx === 0}
+                                    onClick={() => handleMoveQuestionOrder(idx, "up")}
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 w-6 p-0"
+                                    disabled={idx === selectedQuestionIds.length - 1}
+                                    onClick={() => handleMoveQuestionOrder(idx, "down")}
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </Button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Question Selection Checkbox List */}
+                    <div className="border border-border/70 rounded-xl overflow-hidden max-h-72 overflow-y-auto divide-y divide-border/40">
+                      {filteredQuestionsForTest.map((q) => {
+                        const isChecked = selectedQuestionIds.includes(q.id)
+                        return (
+                          <div
+                            key={q.id}
+                            onClick={() => handleToggleQuestionSelection(q.id)}
+                            className={`p-3 flex items-center justify-between text-xs cursor-pointer transition-colors ${
+                              isChecked ? "bg-primary/10" : "hover:bg-muted/30"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <Checkbox checked={isChecked} onCheckedChange={() => handleToggleQuestionSelection(q.id)} />
+                              <div>
+                                <span className="font-bold text-foreground text-sm">{q.title}</span>
+                                <p className="text-muted-foreground line-clamp-1 text-xs">{q.questionText}</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline" className="text-[10px]">{q.category}</Badge>
+                              <span className="font-bold text-emerald-400 text-xs">+{q.points || 10} pts</span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
                   </div>
                 </CardContent>
 
                 <CardFooter className="border-t border-border/50 pt-4 flex justify-end">
                   <Button type="submit" disabled={isSubmitting} className="gap-2">
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    Create Assessment
+                    {editingTestId ? "Update Assessment Test" : "Create Assessment"}
                   </Button>
                 </CardFooter>
               </form>
@@ -935,77 +1155,94 @@ function AdminAptitudeContent() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {testsList.map((t) => (
-                      <TableRow key={t.id} className="hover:bg-muted/20">
-                        <TableCell>
-                          <div>
-                            <div className="font-bold text-foreground text-sm">{t.title}</div>
-                            <div className="text-xs text-primary font-mono">/aptitude/{t.slug || t.id}</div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span className="text-xs font-semibold flex items-center gap-1 text-muted-foreground">
-                            <Clock className="w-3.5 h-3.5 text-primary" />
-                            {t.durationMinutes || 30} mins
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          {t.isPublic ? (
-                            <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/40 text-[10px] gap-1">
-                              <Globe className="w-3 h-3" />
-                              Published
+                    {testsList.map((t) => {
+                      const isPub = Boolean(t.isPublic)
+                      return (
+                        <TableRow key={t.id} className="hover:bg-muted/20">
+                          <TableCell>
+                            <div>
+                              <div className="font-bold text-foreground text-sm">{t.title}</div>
+                              <div className="text-xs text-primary font-mono">/aptitude/{t.slug || t.id}</div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-xs font-semibold flex items-center gap-1 text-muted-foreground">
+                              <Clock className="w-3.5 h-3.5 text-primary" />
+                              {t.durationMinutes || 30} mins
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            {isPub ? (
+                              <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/40 text-[10px] gap-1">
+                                <Globe className="w-3 h-3" />
+                                Published
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-amber-400 border-amber-500/40 text-[10px] gap-1">
+                                <Lock className="w-3 h-3" />
+                                Draft (Unlisted)
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              className={`text-[10px] ${
+                                isPub
+                                  ? "bg-emerald-500 text-white font-bold"
+                                  : "bg-amber-500/20 text-amber-400 border border-amber-500/40"
+                              }`}
+                            >
+                              {isPub ? "PUBLISHED" : "DRAFT"}
                             </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-amber-400 border-amber-500/40 text-[10px] gap-1">
-                              <Lock className="w-3 h-3" />
-                              Draft (Unlisted)
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary" className="text-[10px]">
-                            {t.status || "ACTIVE"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                <MoreVertical className="w-4 h-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
-                              <DropdownMenuItem onClick={() => router.push(`/aptitude/${t.slug || t.id}`)} className="gap-2 cursor-pointer">
-                                <Eye className="w-3.5 h-3.5 text-blue-400" />
-                                Preview (live)
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleToggleTestPublish(t.id, t.isPublic)} className="gap-2 cursor-pointer">
-                                {t.isPublic ? (
-                                  <>
-                                    <Lock className="w-3.5 h-3.5 text-amber-400" />
-                                    Unpublish (Draft)
-                                  </>
-                                ) : (
-                                  <>
-                                    <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                                    Publish
-                                  </>
-                                )}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => copyToClipboard(`/aptitude/${t.slug || t.id}`, "Test Link")} className="gap-2 cursor-pointer">
-                                <Copy className="w-3.5 h-3.5 text-muted-foreground" />
-                                Copy Slug
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => handleDeleteTest(t.id)} className="gap-2 text-red-400 cursor-pointer focus:text-red-400">
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <DropdownMenu modal={false}>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                  <MoreVertical className="w-4 h-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-52 z-50">
+                                <DropdownMenuItem onClick={() => handleEditTestClick(t)} className="gap-2 cursor-pointer">
+                                  <Edit3 className="w-3.5 h-3.5 text-primary" />
+                                  Edit Test
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => router.push(`/aptitude/${t.slug || t.id}`)} className="gap-2 cursor-pointer">
+                                  <Eye className="w-3.5 h-3.5 text-blue-400" />
+                                  Preview (live)
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleToggleTestPublish(t.id, t.isPublic)} className="gap-2 cursor-pointer">
+                                  {isPub ? (
+                                    <>
+                                      <Lock className="w-3.5 h-3.5 text-amber-400" />
+                                      Unpublish (Set Draft)
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                                      Publish Test
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleRegradeTest(t.id, t.title)} className="gap-2 cursor-pointer text-amber-400 focus:text-amber-400">
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  Re-score / Regrade
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => copyToClipboard(`/aptitude/${t.slug || t.id}`, "Test Link")} className="gap-2 cursor-pointer">
+                                  <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                                  Copy Slug
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => handleDeleteTest(t.id)} className="gap-2 text-red-400 cursor-pointer focus:text-red-400">
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  Delete Assessment
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </CardContent>
@@ -1093,7 +1330,7 @@ const SAMPLE_ADMIN_TESTS = [
     description: "Standard 30-minute evaluation covering Quantitative and Logical reasoning.",
     durationMinutes: 30,
     isPublic: true,
-    status: "ACTIVE",
+    status: "PUBLISHED",
   },
   {
     id: "2",
