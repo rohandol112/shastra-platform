@@ -378,32 +378,32 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 )}
 
                 {/* Styled Radio Choice Cards */}
-                <RadioGroup value={currentAnswer} onValueChange={handleSelectOption} className="space-y-3.5">
+                <div className="space-y-3.5">
                   {currentQ.options.map((opt) => {
                     const isSelected = currentAnswer === opt.id
                     return (
                       <div
                         key={opt.id}
                         onClick={() => handleSelectOption(opt.id)}
-                        className={`flex items-center space-x-3.5 p-4 rounded-xl border transition-all duration-200 cursor-pointer ${
+                        className={`flex items-center space-x-3.5 p-4 rounded-xl border transition-colors duration-75 cursor-pointer ${
                           isSelected
                             ? "bg-primary/15 border-primary shadow-md shadow-primary/10 ring-1 ring-primary"
                             : "bg-card/50 border-border/70 hover:bg-muted/40 hover:border-border"
                         }`}
                       >
-                        <RadioGroupItem value={opt.id} id={opt.id} />
-                        <Label htmlFor={opt.id} className="cursor-pointer flex items-center gap-3.5 text-sm font-medium w-full">
-                          <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
-                            isSelected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                          }`}>
-                            {opt.optionKey}
-                          </span>
-                          <span className="text-foreground text-sm font-semibold">{opt.optionText}</span>
-                        </Label>
+                        <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
+                          isSelected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                        }`}>
+                          {opt.optionKey}
+                        </div>
+                        <span className="text-foreground text-sm font-semibold flex-1">{opt.optionText}</span>
+                        {isSelected && (
+                          <div className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />
+                        )}
                       </div>
                     )
                   })}
-                </RadioGroup>
+                </div>
               </CardContent>
 
               <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4">
