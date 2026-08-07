@@ -86,6 +86,7 @@ function AdminAptitudeContent() {
   const [negativePoints, setNegativePoints] = useState("2.5")
   const [explanation, setExplanation] = useState("")
   const [imageMediaId, setImageMediaId] = useState<string | null>(null)
+  const [imageUrl, setImageUrl] = useState<string>("")
   const [optA, setOptA] = useState("")
   const [optB, setOptB] = useState("")
   const [optC, setOptC] = useState("")
@@ -109,6 +110,7 @@ function AdminAptitudeContent() {
     setNegativePoints((q.negativePoints || 0).toString())
     setExplanation(q.explanation || "")
     setImageMediaId(q.imageMediaId || null)
+    setImageUrl(q.imageUrl || "")
 
     if (q.options && q.options.length >= 4) {
       setOptA(q.options[0]?.optionText || "")
@@ -336,14 +338,29 @@ function AdminAptitudeContent() {
                   </div>
 
                   {/* Auto-Upload Diagram Image Section (200 KB max limit) */}
-                  <div className="space-y-2 pt-1">
-                    <Label className="text-sm font-semibold">Diagram Image (Optional - Max 200 KB)</Label>
+                  <div className="space-y-3 pt-1">
+                    <Label className="text-sm font-semibold">Diagram Image (Optional)</Label>
                     <ImageUploader
                       purpose="problem_image"
                       currentMediaId={imageMediaId}
-                      onUploadSuccess={(mediaId) => setImageMediaId(mediaId)}
+                      onUploadSuccess={(mediaId) => {
+                        setImageMediaId(mediaId)
+                        setImageUrl("")
+                      }}
                       onRemove={() => setImageMediaId(null)}
                     />
+                    <div className="space-y-1.5 pt-1">
+                      <Label htmlFor="imgurl" className="text-xs text-muted-foreground">Or Paste Direct Image URL (Fallback)</Label>
+                      <Input
+                        id="imgurl"
+                        placeholder="e.g. https://example.com/diagram.png"
+                        value={imageUrl}
+                        onChange={(e) => {
+                          setImageUrl(e.target.value)
+                          if (e.target.value) setImageMediaId(null)
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* Options Input A, B, C, D */}
