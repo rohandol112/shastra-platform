@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Upload, X, ImageIcon, AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import { uploadApi, mediaApi } from "@/lib/api"
+import { ProtectedImage } from "./protected-image"
 
 export const MAX_IMAGE_BYTES = 204800 // 200 KB
 
@@ -162,10 +163,11 @@ export function ImageUploader({
         </div>
       ) : (
         <div className="relative rounded-2xl border border-border/80 overflow-hidden bg-card/60 p-3 flex flex-col items-center">
-          <img
-            src={previewUrl}
+          <ProtectedImage
+            mediaId={currentMediaId}
+            fallbackUrl={previewUrl}
             alt="Uploaded Preview"
-            className="max-h-56 rounded-xl object-contain shadow-md mb-2"
+            className="max-h-56 rounded-xl object-contain shadow-md mb-2 border border-border/40"
           />
           <div className="flex items-center justify-between w-full pt-2 border-t border-border/40 text-xs">
             <span className="font-semibold text-muted-foreground flex items-center gap-1.5">
