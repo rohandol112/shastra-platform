@@ -105,7 +105,8 @@ export function isStaffRole(user: AuthUser | null): boolean {
     user?.role === "ADMIN" ||
     user?.role === "MODERATOR" ||
     user?.role === "COLLEGE_ADMIN" ||
-    user?.role === "TEACHER"
+    user?.role === "TEACHER" ||
+    user?.role === "PROBLEM_SETTER"
   )
 }
 

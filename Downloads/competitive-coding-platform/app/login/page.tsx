@@ -31,12 +31,17 @@ function LoginForm() {
     password: "",
   })
 
-  // Already logged in? Go straight to the app.
+  // Already logged in? Go straight to the target or dashboard.
   useEffect(() => {
     if (hydrated && user) {
-      router.replace(isAdminRole(user) ? "/admin" : "/dashboard")
+      const redirect = searchParams.get("redirect")
+      if (redirect && redirect.startsWith("/")) {
+        router.replace(redirect)
+      } else {
+        router.replace(isAdminRole(user) ? "/admin" : "/dashboard")
+      }
     }
-  }, [hydrated, user, router])
+  }, [hydrated, user, router, searchParams])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
