@@ -37,7 +37,7 @@ export interface Pagination {
 }
 
 export type Difficulty = "EASY" | "MEDIUM" | "HARD"
-export type UserRole = "USER" | "ADMIN" | "MODERATOR" | "COLLEGE_ADMIN" | "TEACHER"
+export type UserRole = "USER" | "ADMIN" | "MODERATOR" | "COLLEGE_ADMIN" | "TEACHER" | "PROBLEM_SETTER"
 export type ContestStatus = "DRAFT" | "SCHEDULED" | "RUNNING" | "ENDED" | "CANCELLED"
 export type ContestType = "PUBLIC" | "PRIVATE" | "COLLEGE"
 export type SubmissionStatus =
