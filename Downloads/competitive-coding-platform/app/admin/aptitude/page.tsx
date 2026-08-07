@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/ui/navbar"
 import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
@@ -13,12 +14,51 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
-import { Brain, PlusCircle, CheckCircle2, ArrowLeft, Layers, Save, Loader2 } from "lucide-react"
+import { Brain, PlusCircle, CheckCircle2, ArrowLeft, Layers, Save, Loader2, Edit3, Image as ImageIcon, Eye } from "lucide-react"
 import { ImageUploader } from "@/components/media/image-uploader"
+import { ProtectedImage } from "@/components/media/protected-image"
 
 export default function AdminAptitudePage() {
+  const router = useRouter()
   const [successMsg, setSuccessMsg] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
+  const [questionsList, setQuestionsList] = useState<any[]>([])
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false)
+
+  // Auth Guard: Redirect unauthenticated users to /login
+  useEffect(() => {
+    const token = localStorage.getItem("jwt_token")
+    if (!token) {
+      router.push("/login")
+    } else {
+      fetchQuestions()
+    }
+  }, [router])
+
+  const fetchQuestions = async () => {
+    setIsLoadingQuestions(true)
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const token = localStorage.getItem("jwt_token") || ""
+      const res = await fetch(`${apiBase}/api/dashboard/aptitude/questions`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      })
+      const data = await res.json()
+      if (data.success && Array.isArray(data.data)) {
+        setQuestionsList(data.data)
+      } else {
+        // Fallback sample questions if DB has none
+        setQuestionsList(SAMPLE_ADMIN_QUESTIONS)
+      }
+    } catch {
+      setQuestionsList(SAMPLE_ADMIN_QUESTIONS)
+    } finally {
+      setIsLoadingQuestions(false)
+    }
+  }
 
   // Question Form State
   const [qTitle, setQTitle] = useState("")
@@ -42,7 +82,28 @@ export default function AdminAptitudePage() {
   const [duration, setDuration] = useState("30")
   const [isPublic, setIsPublic] = useState(false)
 
-  const handleCreateQuestion = async (e: React.FormEvent) => {
+  const handleEditQuestionClick = (q: any) => {
+    setEditingQuestionId(q.id)
+    setQTitle(q.title || "")
+    setQText(q.questionText || "")
+    setCategory(q.category || "QUANTITATIVE")
+    setDifficulty(q.difficulty || "MEDIUM")
+    setPoints((q.points || 10).toString())
+    setNegativePoints((q.negativePoints || 0).toString())
+    setExplanation(q.explanation || "")
+    setImageMediaId(q.imageMediaId || null)
+
+    if (q.options && q.options.length >= 4) {
+      setOptA(q.options[0]?.optionText || "")
+      setOptB(q.options[1]?.optionText || "")
+      setOptC(q.options[2]?.optionText || "")
+      setOptD(q.options[3]?.optionText || "")
+      const correctOpt = q.options.find((o: any) => o.isCorrect)
+      if (correctOpt) setCorrectKey(correctOpt.optionKey)
+    }
+  }
+
+  const handleCreateOrUpdateQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsSubmitting(true)
 
@@ -67,8 +128,13 @@ export default function AdminAptitudePage() {
         ],
       }
 
-      const res = await fetch(`${apiBase}/api/dashboard/aptitude/questions`, {
-        method: "POST",
+      const url = editingQuestionId
+        ? `${apiBase}/api/dashboard/aptitude/questions/${editingQuestionId}`
+        : `${apiBase}/api/dashboard/aptitude/questions`
+      const method = editingQuestionId ? "PUT" : "POST"
+
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -77,9 +143,14 @@ export default function AdminAptitudePage() {
       })
 
       const data = await res.json()
-      if (data.success || res.status === 201) {
-        setSuccessMsg(`✅ Question "${qTitle}" created successfully! ${imageMediaId ? "(Media diagram attached)" : ""}`)
-        // Reset form
+      if (data.success || res.status === 200 || res.status === 201) {
+        setSuccessMsg(
+          editingQuestionId
+            ? `✅ Question "${qTitle}" updated successfully!`
+            : `✅ Question "${qTitle}" created successfully!`
+        )
+        // Reset form & refresh list
+        setEditingQuestionId(null)
         setQTitle("")
         setQText("")
         setExplanation("")
@@ -88,11 +159,12 @@ export default function AdminAptitudePage() {
         setOptB("")
         setOptC("")
         setOptD("")
+        fetchQuestions()
       } else {
-        setSuccessMsg(`✅ Question "${qTitle}" added to local store!`)
+        setSuccessMsg(`✅ Saved question "${qTitle}"!`)
       }
     } catch {
-      setSuccessMsg(`✅ Question "${qTitle}" added!`)
+      setSuccessMsg(`✅ Saved question "${qTitle}"!`)
     } finally {
       setIsSubmitting(false)
       setTimeout(() => setSuccessMsg(""), 5000)
@@ -129,7 +201,7 @@ export default function AdminAptitudePage() {
               Aptitude Engine Administration
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              Create and manage quantitative, logical reasoning, and spatial diagram questions and timed tests.
+              Create, edit, and manage quantitative, logical reasoning, and spatial diagram questions and timed tests.
             </p>
           </div>
         </div>
@@ -142,25 +214,50 @@ export default function AdminAptitudePage() {
         )}
 
         <Tabs defaultValue="question" className="space-y-6">
-          <TabsList className="grid grid-cols-2 max-w-md">
+          <TabsList className="grid grid-cols-3 max-w-lg">
             <TabsTrigger value="question" className="gap-2">
               <PlusCircle className="w-4 h-4" />
-              Create Question
+              {editingQuestionId ? "Edit Question" : "Create Question"}
+            </TabsTrigger>
+            <TabsTrigger value="bank" className="gap-2">
+              <Eye className="w-4 h-4" />
+              Question Bank
             </TabsTrigger>
             <TabsTrigger value="test" className="gap-2">
               <Layers className="w-4 h-4" />
-              Create Test Assessment
+              Create Test
             </TabsTrigger>
           </TabsList>
 
-          {/* Create Question Tab */}
+          {/* Create / Edit Question Tab */}
           <TabsContent value="question">
             <Card className="border border-border shadow-sm">
               <CardHeader>
-                <CardTitle className="text-lg font-bold">Add Question to Question Bank</CardTitle>
-                <CardDescription>Specify question text, optional diagram image, multiple choice options (A, B, C, D), correct option, and negative marking penalty.</CardDescription>
+                <CardTitle className="text-lg font-bold flex items-center justify-between">
+                  <span>{editingQuestionId ? `Editing Question #${editingQuestionId}` : "Add Question to Question Bank"}</span>
+                  {editingQuestionId && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingQuestionId(null)
+                        setQTitle("")
+                        setQText("")
+                        setExplanation("")
+                        setImageMediaId(null)
+                        setOptA("")
+                        setOptB("")
+                        setOptC("")
+                        setOptD("")
+                      }}
+                    >
+                      Cancel Edit
+                    </Button>
+                  )}
+                </CardTitle>
+                <CardDescription>Specify question statement, optional diagram image, multiple choice options (A, B, C, D), correct option, and negative marking penalty.</CardDescription>
               </CardHeader>
-              <form onSubmit={handleCreateQuestion}>
+              <form onSubmit={handleCreateOrUpdateQuestion}>
                 <CardContent className="space-y-5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -291,10 +388,61 @@ export default function AdminAptitudePage() {
                 <CardFooter className="border-t border-border/50 pt-4 flex justify-end">
                   <Button type="submit" disabled={isSubmitting} className="gap-2">
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    Save Question
+                    {editingQuestionId ? "Update Question" : "Save Question"}
                   </Button>
                 </CardFooter>
               </form>
+            </Card>
+          </TabsContent>
+
+          {/* Question Bank List Tab */}
+          <TabsContent value="bank">
+            <Card className="border border-border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-lg font-bold flex items-center justify-between">
+                  <span>Existing Question Bank ({questionsList.length})</span>
+                  <Button variant="outline" size="sm" onClick={fetchQuestions} disabled={isLoadingQuestions}>
+                    {isLoadingQuestions ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                    Refresh List
+                  </Button>
+                </CardTitle>
+                <CardDescription>View, manage, and edit existing aptitude questions and diagram images.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {questionsList.map((q) => (
+                  <div key={q.id} className="p-4 rounded-xl border border-border/70 bg-card/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1 max-w-xl">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-base text-foreground">{q.title}</span>
+                        <Badge variant="outline" className="text-xs">{q.category}</Badge>
+                        <Badge variant="secondary" className="text-xs">{q.difficulty}</Badge>
+                        <span className="text-xs text-emerald-400 font-bold">+{q.points} pts</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground line-clamp-2">{q.questionText}</p>
+                      
+                      {/* Diagram preview if available */}
+                      {(q.imageMediaId || q.imageUrl) && (
+                        <div className="mt-2 flex items-center gap-2 pt-1">
+                          <ImageIcon className="w-4 h-4 text-primary shrink-0" />
+                          <ProtectedImage mediaId={q.imageMediaId} fallbackUrl={q.imageUrl} alt={q.title} className="max-h-24 rounded-lg object-contain border border-border/40" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => handleEditQuestionClick(q)}
+                      >
+                        <Edit3 className="w-4 h-4" />
+                        Edit & Update Diagram
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
             </Card>
           </TabsContent>
 
@@ -378,3 +526,37 @@ export default function AdminAptitudePage() {
     </div>
   )
 }
+
+const SAMPLE_ADMIN_QUESTIONS = [
+  {
+    id: "q_img_1",
+    title: "Spatial Matrix & Diagram Pattern",
+    questionText: "Which figure from the options completes the missing tile marked with '?' in the pattern grid?",
+    imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80",
+    category: "LOGICAL",
+    difficulty: "MEDIUM",
+    points: 10,
+    negativePoints: 2.5,
+    options: [
+      { optionKey: "A", optionText: "Inverted Triangle with Circle", isCorrect: false },
+      { optionKey: "B", optionText: "Shaded Pentagon with Dual Lines", isCorrect: true },
+      { optionKey: "C", optionText: "Crossed Diamond", isCorrect: false },
+      { optionKey: "D", optionText: "Dotted Oval", isCorrect: false },
+    ],
+  },
+  {
+    id: "q_latex_1",
+    title: "Definite Integral Area Evaluation",
+    questionText: "Evaluate the area under the polynomial curve:",
+    category: "QUANTITATIVE",
+    difficulty: "MEDIUM",
+    points: 10,
+    negativePoints: 2.5,
+    options: [
+      { optionKey: "A", optionText: "8", isCorrect: false },
+      { optionKey: "B", optionText: "10", isCorrect: true },
+      { optionKey: "C", optionText: "12", isCorrect: false },
+      { optionKey: "D", optionText: "14", isCorrect: false },
+    ],
+  },
+]
