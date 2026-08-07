@@ -35,10 +35,10 @@ const SAMPLE_QUESTIONS = [
     _explanation: "Antiderivative F(x) = x³ - 2x² + 5x. Evaluating at bounds [0, 2]: (2³ - 2(2)² + 5(2)) - 0 = (8 - 8 + 10) = 10.",
   },
   {
-    id: "q_img_1",
+    id: "767abf58-242f-4aaa-b752-215148713629",
     title: "Spatial Matrix & Diagram Pattern",
     questionText: "Which figure from the options completes the missing tile marked with '?' in the pattern grid?",
-    imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80",
+    imageMediaId: "806ede85-9c43-4286-b691-d9776fba8539",
     imageCaption: "Visual Spatial Reasoning Grid (3x3 Matrix)",
     category: "LOGICAL",
     difficulty: "MEDIUM",
