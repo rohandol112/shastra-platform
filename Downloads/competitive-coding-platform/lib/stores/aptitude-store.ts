@@ -93,6 +93,7 @@ export const useAptitudeStore = create<AptitudeState>()(
           const newAnswers = { ...state.answers }
           const newReviews = { ...state.markedForReview }
           const newTimers = { ...state.timers }
+          const newResults = { ...state.results }
 
           Object.keys(newAnswers).forEach((k) => {
             if (k.startsWith(`${testId}:`)) delete newAnswers[k]
@@ -101,11 +102,13 @@ export const useAptitudeStore = create<AptitudeState>()(
             if (k.startsWith(`${testId}:`)) delete newReviews[k]
           })
           delete newTimers[testId]
+          delete newResults[testId]
 
           return {
             answers: newAnswers,
             markedForReview: newReviews,
             timers: newTimers,
+            results: newResults,
           }
         })
       },

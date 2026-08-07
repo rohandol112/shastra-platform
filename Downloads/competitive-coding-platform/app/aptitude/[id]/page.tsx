@@ -166,6 +166,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   useEffect(() => {
     if (savedResult) {
       setIsCompleted(true)
+    } else {
+      setIsCompleted(false)
     }
   }, [savedResult])
 
