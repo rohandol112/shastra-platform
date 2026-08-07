@@ -1366,7 +1366,9 @@ export const mediaApi = {
       return mediaId
     }
     const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
-    return `${apiBase}/api/media/${mediaId}`
+    const token = typeof window !== "undefined" ? localStorage.getItem("jwt_token") : ""
+    const query = token ? `?token=${encodeURIComponent(token)}` : ""
+    return `${apiBase}/api/media/${mediaId}${query}`
   },
 }
 
