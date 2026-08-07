@@ -178,6 +178,8 @@ function AdminAptitudeContent() {
   const [testDesc, setTestDesc] = useState("")
   const [duration, setDuration] = useState("30")
   const [isPublic, setIsPublic] = useState(false)
+  const [allowRetake, setAllowRetake] = useState(false)
+  const [maxAttempts, setMaxAttempts] = useState("1")
 
   // Auto-generate Slug as user types title
   const handleTestTitleChange = (titleVal: string) => {
@@ -224,6 +226,8 @@ function AdminAptitudeContent() {
     setTestDesc(test.description || "")
     setDuration((test.durationMinutes || 30).toString())
     setIsPublic(Boolean(test.isPublic))
+    setAllowRetake(Boolean(test.allowRetake))
+    setMaxAttempts((test.maxAttempts || 1).toString())
     setSelectedQuestionIds(test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || [])
     setActiveTab("test")
   }
@@ -329,6 +333,8 @@ function AdminAptitudeContent() {
         description: testDesc,
         durationMinutes: parseInt(duration, 10) || 30,
         isPublic,
+        allowRetake,
+        maxAttempts: parseInt(maxAttempts, 10) || 1,
         questionIds: selectedQuestionIds,
       }
 
@@ -1024,6 +1030,46 @@ function AdminAptitudeContent() {
                           }`}
                         />
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Retake Policy Controls */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="flex items-center justify-between p-3.5 rounded-xl border border-border/60 bg-card/50">
+                      <div>
+                        <Label className="font-semibold text-sm">Allow Retakes</Label>
+                        <p className="text-xs text-muted-foreground">If disabled, candidates can only attempt this test once</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={allowRetake}
+                        onClick={() => setAllowRetake(!allowRetake)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                          allowRetake ? "bg-primary" : "bg-muted"
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-lg ring-0 transition duration-200 ease-in-out ${
+                            allowRetake ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="maxAttempts">Max Attempts</Label>
+                      <Input
+                        id="maxAttempts"
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={maxAttempts}
+                        onChange={(e) => setMaxAttempts(e.target.value)}
+                        disabled={allowRetake}
+                      />
+                      <p className="text-[10px] text-muted-foreground">
+                        {allowRetake ? "Unlimited retakes allowed" : `Candidates limited to ${maxAttempts} attempt(s)`}
+                      </p>
                     </div>
                   </div>
 
