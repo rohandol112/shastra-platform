@@ -483,16 +483,22 @@ function AdminAptitudeContent() {
     setTimeout(() => setSuccessMsg(""), 3000)
   }
 
-  // Filter questions for test creator modal
-  const filteredQuestionsForTest = questionsList.filter((q) => {
-    if (!questionSearchQuery) return true
-    const term = questionSearchQuery.toLowerCase()
-    return (
-      q.title.toLowerCase().includes(term) ||
-      q.questionText.toLowerCase().includes(term) ||
-      q.category.toLowerCase().includes(term)
-    )
-  })
+  // Filter questions for test creator modal & sort latest first
+  const filteredQuestionsForTest = [...questionsList]
+    .sort((a, b) => {
+      const dateA = new Date(a.createdAt || 0).getTime()
+      const dateB = new Date(b.createdAt || 0).getTime()
+      return dateB - dateA
+    })
+    .filter((q) => {
+      if (!questionSearchQuery) return true
+      const term = questionSearchQuery.toLowerCase()
+      return (
+        q.title.toLowerCase().includes(term) ||
+        q.questionText.toLowerCase().includes(term) ||
+        q.category.toLowerCase().includes(term)
+      )
+    })
 
   // Selected questions ordered
   const selectedQuestionObjects = selectedQuestionIds
@@ -1116,11 +1122,13 @@ function AdminAptitudeContent() {
                           >
                             <div className="flex items-center gap-3">
                               <div
-                                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
-                                  isChecked ? "bg-primary border-primary text-primary-foreground" : "border-input bg-card/50"
+                                className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all shrink-0 ${
+                                  isChecked
+                                    ? "bg-primary border-primary text-primary-foreground shadow-md shadow-primary/20"
+                                    : "border-primary/60 bg-card hover:border-primary"
                                 }`}
                               >
-                                {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                                {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                               </div>
                               <div>
                                 <span className="font-bold text-foreground text-sm">{q.title}</span>

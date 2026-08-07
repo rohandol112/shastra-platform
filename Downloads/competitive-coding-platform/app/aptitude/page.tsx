@@ -7,7 +7,7 @@ import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Brain, Clock, Award, ArrowRight, ShieldAlert, Sparkles, BookOpen } from "lucide-react"
+import { Brain, Clock, Award, ArrowRight, Sparkles, BookOpen } from "lucide-react"
 
 interface AptitudeTest {
   id: string
@@ -26,19 +26,18 @@ export default function AptitudeListPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Fetch tests from API or show demo test
     fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"}/api/portal/aptitude/tests`)
       .then((res) => res.json())
       .then((res) => {
-        if (res.success && res.data) {
+        if (res.success && Array.isArray(res.data)) {
           setTests(res.data)
         }
       })
-      .catch(() => {
-        // Fallback to sample test
-      })
+      .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
+
+  const publishedTests = tests.filter((t) => Boolean(t.isPublic))
 
   return (
     <div className="min-h-screen bg-background flex flex-col pt-24">
@@ -79,79 +78,43 @@ export default function AptitudeListPage() {
                 <div key={i} className="h-48 rounded-xl border border-border bg-card/50 animate-pulse p-6" />
               ))}
             </div>
+          ) : publishedTests.length === 0 ? (
+            <div className="p-12 rounded-2xl border border-dashed border-border/80 bg-card/40 text-center space-y-3">
+              <Brain className="w-12 h-12 text-muted-foreground mx-auto opacity-70" />
+              <h3 className="text-base font-bold text-foreground">No Public Assessments Available</h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto leading-relaxed">
+                All assessments are currently in Draft status or unlisted. Check back soon when new tests are published by administrators!
+              </p>
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Internal Candidate Aptitude Assessment (Sample Test) */}
-              <Card className="border border-border/60 hover:border-primary/50 transition-all duration-300 shadow-sm hover:shadow-md flex flex-col justify-between">
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-4 mb-2">
-                    <CardTitle className="text-lg font-bold text-foreground">
-                      Internal Candidate Aptitude Assessment 2026
-                    </CardTitle>
-                    <Badge className="bg-primary/20 text-primary hover:bg-primary/30 border-0">
-                      Private Assessment
-                    </Badge>
-                  </div>
-                  <CardDescription className="text-sm text-muted-foreground line-clamp-2">
-                    Comprehensive evaluation covering Quantitative Aptitude, Logical Series, Blood Relations, and Burning Ropes Brain Teasers.
-                  </CardDescription>
-                </CardHeader>
-
-                <CardContent className="space-y-3">
-                  <div className="flex items-center gap-6 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-secondary" />
-                      <span>45 Minutes</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Award className="w-4 h-4 text-primary" />
-                      <span>50 Total Marks</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Brain className="w-4 h-4 text-emerald-500" />
-                      <span>5 Questions</span>
-                    </div>
-                  </div>
-                </CardContent>
-
-                <CardFooter className="pt-2 border-t border-border/40">
-                  <Link href="/aptitude/33835a51-cdcd-4efa-827c-888543bc62c5" className="w-full">
-                    <Button className="w-full justify-between group">
-                      <span>Start Assessment</span>
-                      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                    </Button>
-                  </Link>
-                </CardFooter>
-              </Card>
-
-              {/* Dynamic tests fetched from API */}
-              {tests.map((test) => (
+              {publishedTests.map((test) => (
                 <Card key={test.id} className="border border-border/60 hover:border-primary/50 transition-all duration-300 flex flex-col justify-between">
                   <CardHeader>
                     <div className="flex items-start justify-between gap-4 mb-2">
                       <CardTitle className="text-lg font-bold">{test.title}</CardTitle>
-                      <Badge variant={test.isPublic ? "default" : "secondary"}>
-                        {test.isPublic ? "Public" : "Private"}
+                      <Badge className="bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 text-[10px]">
+                        Published
                       </Badge>
                     </div>
-                    <CardDescription className="text-sm line-clamp-2">{test.description}</CardDescription>
+                    <CardDescription className="text-sm line-clamp-2">{test.description || "Timed aptitude evaluation assessment."}</CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center gap-6 text-xs text-muted-foreground">
                       <div className="flex items-center gap-1.5">
                         <Clock className="w-4 h-4 text-secondary" />
-                        <span>{test.durationMinutes} Minutes</span>
+                        <span>{test.durationMinutes || 30} Minutes</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Award className="w-4 h-4 text-primary" />
-                        <span>{test.totalMarks} Marks</span>
+                        <span>{test.totalMarks || 50} Marks</span>
                       </div>
                     </div>
                   </CardContent>
                   <CardFooter className="pt-2 border-t border-border/40">
-                    <Link href={`/aptitude/${test.id}`} className="w-full">
-                      <Button className="w-full justify-between group">
-                        <span>Take Test</span>
+                    <Link href={`/aptitude/${test.slug || test.id}`} className="w-full">
+                      <Button className="w-full justify-between group bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
+                        <span>Start Assessment</span>
                         <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                       </Button>
                     </Link>
