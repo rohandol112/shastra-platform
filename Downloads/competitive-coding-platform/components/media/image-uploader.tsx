@@ -13,6 +13,7 @@ interface ImageUploaderProps {
   onUploadSuccess: (mediaId: string) => void
   onRemove?: () => void
   currentMediaId?: string | null
+  currentImageUrl?: string | null
   className?: string
 }
 
@@ -21,6 +22,7 @@ export function ImageUploader({
   onUploadSuccess,
   onRemove,
   currentMediaId,
+  currentImageUrl,
   className = "",
 }: ImageUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -34,8 +36,12 @@ export function ImageUploader({
   useEffect(() => {
     if (currentMediaId) {
       setPreviewUrl(mediaApi.url(currentMediaId))
+    } else if (currentImageUrl) {
+      setPreviewUrl(currentImageUrl)
+    } else {
+      setPreviewUrl(null)
     }
-  }, [currentMediaId])
+  }, [currentMediaId, currentImageUrl])
 
   const processFile = async (file: File) => {
     setErrorMsg(null)

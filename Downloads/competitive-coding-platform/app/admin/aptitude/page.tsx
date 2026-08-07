@@ -343,11 +343,15 @@ function AdminAptitudeContent() {
                     <ImageUploader
                       purpose="problem_image"
                       currentMediaId={imageMediaId}
+                      currentImageUrl={imageUrl}
                       onUploadSuccess={(mediaId) => {
                         setImageMediaId(mediaId)
                         setImageUrl("")
                       }}
-                      onRemove={() => setImageMediaId(null)}
+                      onRemove={() => {
+                        setImageMediaId(null)
+                        setImageUrl("")
+                      }}
                     />
                     <div className="space-y-1.5 pt-1">
                       <Label htmlFor="imgurl" className="text-xs text-muted-foreground">Or Paste Direct Image URL (Fallback)</Label>
