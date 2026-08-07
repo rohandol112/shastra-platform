@@ -14,8 +14,25 @@ import { KatexRenderer } from "@/components/ui/katex-renderer"
 import { mediaApi } from "@/lib/api"
 import { ProtectedImage } from "@/components/media/protected-image"
 
+interface SampleQuestionType {
+  id: string
+  title: string
+  questionText: string
+  latexEquation?: string
+  imageMediaId?: string
+  imageUrl?: string
+  imageCaption?: string
+  category: string
+  difficulty: string
+  points: number
+  negativePoints: number
+  options: { id: string; optionKey: string; optionText: string }[]
+  _correctOptionId: string
+  _explanation: string
+}
+
 // Candidate Question Schema (isCorrect & explanations strictly omitted until submission)
-const SAMPLE_QUESTIONS = [
+const SAMPLE_QUESTIONS: SampleQuestionType[] = [
   {
     id: "q_latex_1",
     title: "Definite Integral Calculus",
