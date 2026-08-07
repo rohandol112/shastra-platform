@@ -11,17 +11,23 @@ function useGuard(allowed: boolean) {
   const hydrated = useAuthStore((s) => s.hydrated)
   const token = useAuthStore((s) => s.token)
   const user = useAuthStore((s) => s.user)
+  const loading = useAuthStore((s) => s.loading)
 
   useEffect(() => {
-    if (!hydrated) return
-    if (!token) {
+    if (!hydrated || loading) return
+    const storedToken = token || (typeof window !== "undefined" ? localStorage.getItem("jwt_token") : null)
+    if (!storedToken) {
       router.replace(`/login?redirect=${encodeURIComponent(pathname ?? "/admin")}`)
+    } else if (storedToken && !user) {
+      // Token exists, wait for background refreshProfile to populate user object
+      return
     } else if (!allowed) {
       router.replace("/dashboard")
     }
-  }, [hydrated, token, user, allowed, router, pathname])
+  }, [hydrated, token, user, loading, allowed, router, pathname])
 
-  return hydrated && !!token && allowed
+  const hasToken = !!token || (typeof window !== "undefined" && !!localStorage.getItem("jwt_token"))
+  return hydrated && !loading && hasToken && (!!user ? allowed : false)
 }
 
 function GuardSpinner() {

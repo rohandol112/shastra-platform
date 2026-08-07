@@ -591,9 +591,19 @@ let authToken: string | null = null
 /** Called by the auth store whenever the token changes. */
 export function setAuthToken(token: string | null) {
   authToken = token
+  if (typeof window !== "undefined") {
+    if (token) {
+      localStorage.setItem("jwt_token", token)
+    } else {
+      localStorage.removeItem("jwt_token")
+    }
+  }
 }
 
 export function getAuthToken() {
+  if (!authToken && typeof window !== "undefined") {
+    authToken = localStorage.getItem("jwt_token")
+  }
   return authToken
 }
 
