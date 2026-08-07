@@ -26,6 +26,7 @@ export function ImageUploader({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [isUploading, setIsUploading] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
@@ -35,10 +36,7 @@ export function ImageUploader({
     }
   }, [currentMediaId])
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
+  const processFile = async (file: File) => {
     setErrorMsg(null)
     setSuccessMsg(null)
 
@@ -83,6 +81,35 @@ export function ImageUploader({
     }
   }
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      processFile(file)
+    }
+  }
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+  }
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) {
+      processFile(file)
+    }
+  }
+
   const handleRemove = () => {
     if (previewUrl && previewUrl.startsWith("blob:")) {
       URL.revokeObjectURL(previewUrl)
@@ -112,13 +139,24 @@ export function ImageUploader({
       {!previewUrl ? (
         <div
           onClick={() => fileInputRef.current?.click()}
-          className="border-2 border-dashed border-border/80 hover:border-primary/50 bg-card/40 hover:bg-card/70 p-6 rounded-2xl transition-all duration-200 cursor-pointer flex flex-col items-center justify-center gap-2 group text-center"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`border-2 border-dashed p-6 rounded-2xl transition-all duration-200 cursor-pointer flex flex-col items-center justify-center gap-2 group text-center ${
+            isDragging
+              ? "border-primary bg-primary/10 scale-[1.01]"
+              : "border-border/80 hover:border-primary/50 bg-card/40 hover:bg-card/70"
+          }`}
         >
-          <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-transform ${
+            isDragging ? "bg-primary text-primary-foreground scale-110" : "bg-primary/10 text-primary group-hover:scale-105"
+          }`}>
             <Upload className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-sm font-bold text-foreground">Click to upload diagram image</p>
+            <p className="text-sm font-bold text-foreground">
+              {isDragging ? "Drop image file here..." : "Click or drag & drop diagram image"}
+            </p>
             <p className="text-xs text-muted-foreground mt-0.5">JPG, PNG, WebP (Max 200 KB)</p>
           </div>
         </div>
