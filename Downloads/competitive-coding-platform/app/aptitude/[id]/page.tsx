@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, ShieldCheck, Lock, Brain } from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
 import { KatexRenderer } from "@/components/ui/katex-renderer"
+import { mediaApi } from "@/lib/api"
 
 // Candidate Question Schema (isCorrect & explanations strictly omitted until submission)
 const SAMPLE_QUESTIONS = [
@@ -344,10 +345,10 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 )}
 
                 {/* Image / Diagram Illustration Block */}
-                {currentQ.imageUrl && (
+                {((currentQ as any).imageMediaId || currentQ.imageUrl) && (
                   <div className="my-6 rounded-2xl border border-border/60 overflow-hidden bg-card/60 p-4 flex flex-col items-center shadow-inner">
                     <img
-                      src={currentQ.imageUrl}
+                      src={(currentQ as any).imageMediaId ? mediaApi.url((currentQ as any).imageMediaId) : currentQ.imageUrl}
                       alt={currentQ.imageCaption || "Question Diagram"}
                       className="max-h-72 rounded-xl object-cover shadow-md mb-2 border border-border/40"
                     />

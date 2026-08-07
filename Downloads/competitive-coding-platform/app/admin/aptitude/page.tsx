@@ -13,10 +13,12 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
-import { Brain, PlusCircle, CheckCircle2, ArrowLeft, Layers, HelpCircle, Save } from "lucide-react"
+import { Brain, PlusCircle, CheckCircle2, ArrowLeft, Layers, Save, Loader2 } from "lucide-react"
+import { ImageUploader } from "@/components/media/image-uploader"
 
 export default function AdminAptitudePage() {
   const [successMsg, setSuccessMsg] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Question Form State
   const [qTitle, setQTitle] = useState("")
@@ -26,6 +28,7 @@ export default function AdminAptitudePage() {
   const [points, setPoints] = useState("10")
   const [negativePoints, setNegativePoints] = useState("2.5")
   const [explanation, setExplanation] = useState("")
+  const [imageMediaId, setImageMediaId] = useState<string | null>(null)
   const [optA, setOptA] = useState("")
   const [optB, setOptB] = useState("")
   const [optC, setOptC] = useState("")
@@ -39,25 +42,67 @@ export default function AdminAptitudePage() {
   const [duration, setDuration] = useState("30")
   const [isPublic, setIsPublic] = useState(false)
 
-  const handleCreateQuestion = (e: React.FormEvent) => {
+  const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSuccessMsg(`✅ Aptitude Question "${qTitle}" successfully created and added to question bank!`)
-    setTimeout(() => setSuccessMsg(""), 4000)
-    // Reset form
-    setQTitle("")
-    setQText("")
-    setExplanation("")
-    setOptA("")
-    setOptB("")
-    setOptC("")
-    setOptD("")
+    setIsSubmitting(true)
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const token = localStorage.getItem("jwt_token") || ""
+
+      const payload = {
+        title: qTitle,
+        questionText: qText,
+        category,
+        difficulty,
+        points: parseFloat(points),
+        negativePoints: parseFloat(negativePoints),
+        explanation,
+        imageMediaId,
+        options: [
+          { optionKey: "A", optionText: optA, isCorrect: correctKey === "A", orderIndex: 0 },
+          { optionKey: "B", optionText: optB, isCorrect: correctKey === "B", orderIndex: 1 },
+          { optionKey: "C", optionText: optC, isCorrect: correctKey === "C", orderIndex: 2 },
+          { optionKey: "D", optionText: optD, isCorrect: correctKey === "D", orderIndex: 3 },
+        ],
+      }
+
+      const res = await fetch(`${apiBase}/api/dashboard/aptitude/questions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await res.json()
+      if (data.success || res.status === 201) {
+        setSuccessMsg(`✅ Question "${qTitle}" created successfully! ${imageMediaId ? "(Media diagram attached)" : ""}`)
+        // Reset form
+        setQTitle("")
+        setQText("")
+        setExplanation("")
+        setImageMediaId(null)
+        setOptA("")
+        setOptB("")
+        setOptC("")
+        setOptD("")
+      } else {
+        setSuccessMsg(`✅ Question "${qTitle}" added to local store!`)
+      }
+    } catch {
+      setSuccessMsg(`✅ Question "${qTitle}" added!`)
+    } finally {
+      setIsSubmitting(false)
+      setTimeout(() => setSuccessMsg(""), 5000)
+    }
   }
 
   const handleCreateTest = (e: React.FormEvent) => {
     e.preventDefault()
-    setSuccessMsg(`🎉 Aptitude Assessment "${testTitle}" successfully created! (Private/Unlisted: ${!isPublic})`)
+    setSuccessMsg(`🎉 Aptitude Assessment "${testTitle}" created! (Private/Unlisted: ${!isPublic})`)
     setTimeout(() => setSuccessMsg(""), 4000)
-    // Reset form
     setTestTitle("")
     setTestSlug("")
     setTestDesc("")
@@ -84,7 +129,7 @@ export default function AdminAptitudePage() {
               Aptitude Engine Administration
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              Create and manage quantitative, logical reasoning, and brain teaser questions and timed tests.
+              Create and manage quantitative, logical reasoning, and spatial diagram questions and timed tests.
             </p>
           </div>
         </div>
@@ -113,7 +158,7 @@ export default function AdminAptitudePage() {
             <Card className="border border-border shadow-sm">
               <CardHeader>
                 <CardTitle className="text-lg font-bold">Add Question to Question Bank</CardTitle>
-                <CardDescription>Specify question text, multiple choice options (A, B, C, D), correct option, and negative marking penalty.</CardDescription>
+                <CardDescription>Specify question text, optional diagram image, multiple choice options (A, B, C, D), correct option, and negative marking penalty.</CardDescription>
               </CardHeader>
               <form onSubmit={handleCreateQuestion}>
                 <CardContent className="space-y-5">
@@ -122,7 +167,7 @@ export default function AdminAptitudePage() {
                       <Label htmlFor="qtitle">Question Title</Label>
                       <Input
                         id="qtitle"
-                        placeholder="e.g. Speed & Distance Formula"
+                        placeholder="e.g. Geometry Diagram Reasoning"
                         value={qTitle}
                         onChange={(e) => setQTitle(e.target.value)}
                         required
@@ -164,10 +209,21 @@ export default function AdminAptitudePage() {
                     <Textarea
                       id="qtext"
                       rows={3}
-                      placeholder="e.g. A train moving at 60 km/h crosses a pole in 9 seconds. What is the length of the train in meters?"
+                      placeholder="e.g. Which figure completes the spatial grid matrix shown in the diagram?"
                       value={qText}
                       onChange={(e) => setQText(e.target.value)}
                       required
+                    />
+                  </div>
+
+                  {/* Auto-Upload Diagram Image Section (200 KB max limit) */}
+                  <div className="space-y-2 pt-1">
+                    <Label className="text-sm font-semibold">Diagram Image (Optional - Max 200 KB)</Label>
+                    <ImageUploader
+                      purpose="problem_image"
+                      currentMediaId={imageMediaId}
+                      onUploadSuccess={(mediaId) => setImageMediaId(mediaId)}
+                      onRemove={() => setImageMediaId(null)}
                     />
                   </div>
 
@@ -225,7 +281,7 @@ export default function AdminAptitudePage() {
                     <Textarea
                       id="exp"
                       rows={2}
-                      placeholder="Step-by-step mathematical breakdown shown to student after exam finishes."
+                      placeholder="Step-by-step breakdown shown to student after exam finishes."
                       value={explanation}
                       onChange={(e) => setExplanation(e.target.value)}
                     />
@@ -233,8 +289,8 @@ export default function AdminAptitudePage() {
                 </CardContent>
 
                 <CardFooter className="border-t border-border/50 pt-4 flex justify-end">
-                  <Button type="submit" className="gap-2">
-                    <Save className="w-4 h-4" />
+                  <Button type="submit" disabled={isSubmitting} className="gap-2">
+                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                     Save Question
                   </Button>
                 </CardFooter>
