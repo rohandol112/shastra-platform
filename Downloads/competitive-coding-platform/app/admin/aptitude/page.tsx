@@ -923,30 +923,30 @@ function AdminAptitudeContent() {
                   Refresh
                 </Button>
               </CardHeader>
-              <CardContent className="p-0">
-                <Table>
+              <CardContent className="p-0 overflow-x-auto w-full">
+                <Table className="w-full">
                   <TableHeader>
                     <TableRow className="bg-muted/30">
-                      <TableHead className="w-[40%]">Question</TableHead>
-                      <TableHead>Category & Difficulty</TableHead>
-                      <TableHead>Diagram</TableHead>
-                      <TableHead>Marks</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="w-[45%] min-w-[280px]">Question</TableHead>
+                      <TableHead className="w-[20%] min-w-[150px]">Category & Difficulty</TableHead>
+                      <TableHead className="w-[12%] min-w-[90px]">Diagram</TableHead>
+                      <TableHead className="w-[10%] min-w-[80px]">Marks</TableHead>
+                      <TableHead className="w-[13%] min-w-[100px] text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {questionsList.map((q) => (
                       <TableRow key={q.id} className="hover:bg-muted/20">
-                        <TableCell>
-                          <div>
-                            <div className="font-bold text-foreground text-sm">{q.title}</div>
-                            <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{q.questionText}</div>
+                        <TableCell className="max-w-[320px] min-w-0">
+                          <div className="min-w-0">
+                            <div className="font-bold text-foreground text-sm truncate">{q.title}</div>
+                            <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5 truncate">{q.questionText}</div>
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="min-w-[150px]">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <Badge variant="outline" className="text-[10px]">{q.category}</Badge>
-                            <Badge variant="secondary" className="text-[10px]">{q.difficulty}</Badge>
+                            <Badge variant="outline" className="text-[10px] shrink-0">{q.category}</Badge>
+                            <Badge variant="secondary" className="text-[10px] shrink-0">{q.difficulty}</Badge>
                           </div>
                         </TableCell>
                         <TableCell>
