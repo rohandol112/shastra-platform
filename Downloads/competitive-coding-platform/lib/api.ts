@@ -1375,15 +1375,13 @@ export const mediaApi = {
     if (mediaId.startsWith("http://") || mediaId.startsWith("https://") || mediaId.startsWith("/")) {
       return mediaId
     }
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
-    return `${apiBase}/api/media/${mediaId}`
+    return `${API_ORIGIN}/api/media/${mediaId}`
   },
 
   async fetchProtectedImage(mediaId: string): Promise<string> {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
     const token = typeof window !== "undefined" ? localStorage.getItem("jwt_token") : ""
 
-    const res = await fetch(`${apiBase}/api/media/${mediaId}`, {
+    const res = await fetch(`${API_ORIGIN}/api/media/${mediaId}`, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -1403,9 +1401,8 @@ export const uploadApi = {
     const formData = new FormData()
     formData.append("file", file)
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
 
-    const res = await fetch(`${apiBase}/api/media/avatar`, {
+    const res = await fetch(`${API_ORIGIN}/api/media/avatar`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -1424,9 +1421,8 @@ export const uploadApi = {
     const formData = new FormData()
     formData.append("file", file)
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
 
-    const res = await fetch(`${apiBase}/api/media/problem-image`, {
+    const res = await fetch(`${API_ORIGIN}/api/media/problem-image`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
