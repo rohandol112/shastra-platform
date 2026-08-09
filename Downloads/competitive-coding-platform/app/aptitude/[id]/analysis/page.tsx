@@ -22,6 +22,7 @@ import {
   Lightbulb,
 } from "lucide-react"
 import { ProtectedImage } from "@/components/media/protected-image"
+import { API_ORIGIN } from "@/lib/api"
 
 interface AnalysisOption {
   id: string
@@ -81,9 +82,8 @@ export default function AptitudeAnalysisPage({ params }: { params: Promise<{ id:
 
   useEffect(() => {
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
 
-    fetch(`${apiBase}/api/portal/aptitude/tests/${testId}/analysis`, {
+    fetch(`${API_ORIGIN}/api/portal/aptitude/tests/${testId}/analysis`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => res.json())

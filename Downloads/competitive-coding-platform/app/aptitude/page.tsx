@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Brain, Clock, Award, ArrowRight, Sparkles, BookOpen } from "lucide-react"
-
+import { API_ORIGIN } from "@/lib/api"
 import { AuthGuard } from "@/components/admin-guard"
 
 interface AptitudeTest {
@@ -36,7 +36,7 @@ function AptitudeListPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"}/api/portal/aptitude/tests`)
+    fetch(`${API_ORIGIN}/api/portal/aptitude/tests`)
       .then((res) => res.json())
       .then((res) => {
         if (res.success && Array.isArray(res.data)) {
