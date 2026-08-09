@@ -4,14 +4,26 @@ import { useState, useEffect, use } from "react"
 import Link from "next/link"
 import { Footer } from "@/components/ui/footer"
 import { Button } from "@/components/ui/button"
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card"
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Label } from "@/components/ui/label"
-import { Clock, Bookmark, ArrowLeft, Award, Trophy, RotateCcw, Image as ImageIcon, Sigma, ShieldCheck, Lock, Brain } from "lucide-react"
+import {
+  Brain,
+  Clock,
+  Award,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Bookmark,
+  RotateCcw,
+  CheckCircle,
+  AlertCircle,
+  HelpCircle,
+  Sigma,
+  ImageIcon,
+  Loader2,
+} from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
 import { KatexRenderer } from "@/components/ui/katex-renderer"
-import { mediaApi } from "@/lib/api"
 import { ProtectedImage } from "@/components/media/protected-image"
 
 interface SampleQuestionType {
@@ -27,30 +39,12 @@ interface SampleQuestionType {
   points: number
   negativePoints: number
   options: { id: string; optionKey: string; optionText: string; imageMediaId?: string; imageUrl?: string }[]
-  _correctOptionId: string
-  _explanation: string
+  _correctOptionId?: string
+  _explanation?: string
 }
 
-// Candidate Question Schema (isCorrect & explanations strictly omitted until submission)
+// Fallback Candidate Question Schema (used if offline/demo)
 const SAMPLE_QUESTIONS: SampleQuestionType[] = [
-  {
-    id: "q_latex_1",
-    title: "Definite Integral Calculus",
-    questionText: "Evaluate the definite integral below:",
-    latexEquation: "\\int_{0}^{2} (3x^2 - 4x + 5) \\, dx",
-    category: "QUANTITATIVE",
-    difficulty: "HARD",
-    points: 10,
-    negativePoints: 2.5,
-    options: [
-      { id: "ol1a", optionKey: "A", optionText: "8" },
-      { id: "ol1b", optionKey: "B", optionText: "10" },
-      { id: "ol1c", optionKey: "C", optionText: "12" },
-      { id: "ol1d", optionKey: "D", optionText: "14" },
-    ],
-    _correctOptionId: "ol1b",
-    _explanation: "Antiderivative F(x) = x³ - 2x² + 5x. Evaluating at bounds [0, 2]: (2³ - 2(2)² + 5(2)) - 0 = (8 - 8 + 10) = 10.",
-  },
   {
     id: "767abf58-242f-4aaa-b752-215148713629",
     title: "Spatial Matrix & Diagram Pattern",
@@ -104,33 +98,17 @@ const SAMPLE_QUESTIONS: SampleQuestionType[] = [
     _correctOptionId: "o4c",
     _explanation: "The only son of Suresh's mother is Suresh himself. So the boy is his son. Suresh is the father.",
   },
-  {
-    id: "q5",
-    title: "The Burning Ropes Brain Teaser",
-    questionText: "You have two ropes, each of which takes exactly 60 minutes to burn completely. The ropes burn at non-uniform rates. How can you measure exactly 45 minutes?",
-    category: "BRAIN_TEASER",
-    difficulty: "HARD",
-    points: 10,
-    negativePoints: 0,
-    options: [
-      { id: "o5a", optionKey: "A", optionText: "Light both ends of Rope 1, then light Rope 2 when Rope 1 burns out" },
-      { id: "o5b", optionKey: "B", optionText: "Light both ends of Rope 1 and one end of Rope 2 simultaneously; when Rope 1 burns out, light the second end of Rope 2" },
-      { id: "o5c", optionKey: "C", optionText: "Cut Rope 1 in half and burn it" },
-      { id: "o5d", optionKey: "D", optionText: "Burn 3/4 of Rope 2 from one end" },
-    ],
-    _correctOptionId: "o5b",
-    _explanation: "Light Rope 1 at BOTH ends and Rope 2 at ONE end. When Rope 1 burns out (30 mins), light the OTHER end of Rope 2 (Total = 45 mins).",
-  },
 ]
 
 export default function AptitudeExamPortal({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const testId = resolvedParams.id
-  const TOTAL_DURATION_SECONDS = 45 * 60
 
   const [mounted, setMounted] = useState(false)
   const [currentIdx, setCurrentIdx] = useState(0)
-  const [timeLeftSeconds, setTimeLeftSeconds] = useState(TOTAL_DURATION_SECONDS)
+  const [testMeta, setTestMeta] = useState<any>(null)
+  const [loadedQuestions, setLoadedQuestions] = useState<any[] | null>(null)
+  const [isLoadingTest, setIsLoadingTest] = useState(true)
   const [isCompleted, setIsCompleted] = useState(false)
 
   // Zustand Store selectors & actions
@@ -146,6 +124,35 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  // Fetch Test & Questions dynamically from backend API
+  useEffect(() => {
+    if (!mounted || !testId) return
+    setIsLoadingTest(true)
+    const token = localStorage.getItem("jwt_token") || ""
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+
+    fetch(`${apiBase}/api/portal/aptitude/tests/${testId}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+      .then((res) => res.json())
+      .then((res) => {
+        if (res.success && res.data) {
+          setTestMeta(res.data)
+          if (Array.isArray(res.data.questions) && res.data.questions.length > 0) {
+            setLoadedQuestions(res.data.questions)
+          }
+        }
+      })
+      .catch((err) => console.error("Error fetching test details:", err))
+      .finally(() => setIsLoadingTest(false))
+  }, [testId, mounted])
+
+  const activeQuestions = loadedQuestions && loadedQuestions.length > 0 ? loadedQuestions : SAMPLE_QUESTIONS
+  const TOTAL_DURATION_SECONDS = (testMeta?.durationMinutes || 30) * 60
+  const [timeLeftSeconds, setTimeLeftSeconds] = useState(TOTAL_DURATION_SECONDS)
 
   // Wall-Clock Epoch Start Timestamp for 100% Precision Timing
   const [startTimeMs, setStartTimeMs] = useState<number | null>(null)
@@ -190,7 +197,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     tick()
     const interval = setInterval(tick, 1000)
     return () => clearInterval(interval)
-  }, [isCompleted, startTimeMs, mounted])
+  }, [isCompleted, startTimeMs, mounted, TOTAL_DURATION_SECONDS])
 
   const formatTimer = (seconds: number) => {
     const m = Math.floor(seconds / 60)
@@ -198,7 +205,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`
   }
 
-  const currentQ = SAMPLE_QUESTIONS[currentIdx]
+  const currentQ = activeQuestions[currentIdx] || activeQuestions[0]
   const currentAnswer = mounted ? getAnswer(testId, currentQ.id) || "" : ""
   const currentIsReviewed = mounted ? isReviewed(testId, currentQ.id) : false
 
@@ -221,21 +228,21 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     let wrong = 0
     let unanswered = 0
 
-    SAMPLE_QUESTIONS.forEach((q) => {
+    activeQuestions.forEach((q) => {
       const selectedId = getAnswer(testId, q.id)
       if (!selectedId) {
         unanswered++
-      } else if (selectedId === q._correctOptionId) {
+      } else if (selectedId === q._correctOptionId || selectedId === q.options?.find((o: any) => o.isCorrect)?.id) {
         correct++
-        score += q.points
+        score += q.points || 10
       } else {
         wrong++
-        score -= q.negativePoints
+        score -= q.negativePoints || 0
       }
     })
 
     const finalRes = {
-      score,
+      score: Math.max(0, score),
       correct,
       wrong,
       unanswered,
@@ -257,7 +264,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
 
   const getQuestionStatusColor = (idx: number) => {
     if (!mounted) return "bg-card/60 text-muted-foreground border-border/80"
-    const q = SAMPLE_QUESTIONS[idx]
+    const q = activeQuestions[idx]
+    if (!q) return "bg-card/60 text-muted-foreground border-border/80"
     const isAnswered = !!getAnswer(testId, q.id)
     const isRev = isReviewed(testId, q.id)
 
@@ -266,13 +274,11 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     return "bg-card/60 text-muted-foreground border-border/80 hover:bg-muted/50"
   }
 
-  if (!mounted) {
+  if (!mounted || isLoadingTest) {
     return (
-      <div className="min-h-screen bg-background flex flex-col">
-        <div className="h-16 border-b border-border bg-card/80 animate-pulse" />
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
-          <div className="h-96 rounded-2xl border border-border bg-card/40 animate-pulse p-8" />
-        </main>
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
+        <span className="text-sm font-semibold text-muted-foreground">Loading assessment questions...</span>
       </div>
     )
   }
@@ -296,7 +302,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 <Brain className="w-4 h-4" />
               </div>
               <span className="text-sm font-bold tracking-tight text-foreground hidden sm:inline">
-                Internal Candidate Aptitude Assessment
+                {testMeta?.title || "Candidate Aptitude Assessment"}
               </span>
             </div>
           </div>
@@ -325,7 +331,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
               <CardHeader className="flex flex-row items-center justify-between border-b border-border/50 pb-4">
                 <div className="flex items-center gap-2.5">
                   <Badge variant="outline" className="font-mono text-xs px-2.5 py-0.5 border-border/80 bg-muted/30">
-                    Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length}
+                    Question {currentIdx + 1} of {activeQuestions.length}
                   </Badge>
                   <Badge className="bg-primary/15 text-primary border-0 font-semibold text-xs">
                     {currentQ.category}
@@ -336,7 +342,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                       LaTeX Math
                     </Badge>
                   )}
-                  {currentQ.imageUrl && (
+                  {((currentQ as any).imageMediaId || currentQ.imageUrl) && (
                     <Badge variant="secondary" className="gap-1 text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                       <ImageIcon className="w-3.5 h-3.5" />
                       Diagram Question
@@ -344,8 +350,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                   )}
                 </div>
                 <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
-                  <span className="text-emerald-400">+{currentQ.points} Marks</span>
-                  {currentQ.negativePoints > 0 && <span className="text-red-400">(-{currentQ.negativePoints})</span>}
+                  <span className="text-emerald-400">+{currentQ.points || 10} Marks</span>
+                  {(currentQ.negativePoints || 0) > 0 && <span className="text-red-400">(-{currentQ.negativePoints})</span>}
                 </div>
               </CardHeader>
 
@@ -381,12 +387,13 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
 
                 {/* Styled Radio Choice Cards */}
                 <div className="space-y-3.5">
-                  {currentQ.options.map((opt) => {
-                    const isSelected = currentAnswer === opt.id
+                  {currentQ.options?.map((opt: any) => {
+                    const optionId = opt.id || opt.optionKey
+                    const isSelected = currentAnswer === optionId
                     return (
                       <div
-                        key={opt.id}
-                        onClick={() => handleSelectOption(opt.id)}
+                        key={optionId}
+                        onClick={() => handleSelectOption(optionId)}
                         className={`flex items-center space-x-3.5 p-4 rounded-xl border transition-colors duration-75 cursor-pointer ${
                           isSelected
                             ? "bg-primary/15 border-primary shadow-md shadow-primary/10 ring-1 ring-primary"
@@ -426,14 +433,19 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                     variant="outline"
                     size="sm"
                     onClick={handleToggleReview}
-                    className={currentIsReviewed ? "bg-amber-500/10 text-amber-500 border-amber-500/40" : ""}
+                    className={`gap-1.5 text-xs font-semibold ${
+                      currentIsReviewed
+                        ? "bg-amber-500/20 text-amber-500 border-amber-500/40 hover:bg-amber-500/30"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    <Bookmark className="w-4 h-4 mr-1.5" />
-                    {currentIsReviewed ? "Marked" : "Mark for Review"}
+                    <Bookmark className="w-3.5 h-3.5" />
+                    {currentIsReviewed ? "Marked for Review" : "Mark for Review"}
                   </Button>
+
                   {currentAnswer && (
                     <Button variant="ghost" size="sm" onClick={handleClearChoice} className="text-xs text-muted-foreground hover:text-foreground">
-                      Clear Choice
+                      Clear Selection
                     </Button>
                   )}
                 </div>
@@ -444,28 +456,35 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                     size="sm"
                     disabled={currentIdx === 0}
                     onClick={() => setCurrentIdx((prev) => prev - 1)}
+                    className="gap-1 text-xs"
                   >
+                    <ChevronLeft className="w-4 h-4" />
                     Previous
                   </Button>
+
                   <Button
+                    variant="default"
                     size="sm"
-                    disabled={currentIdx === SAMPLE_QUESTIONS.length - 1}
+                    disabled={currentIdx === activeQuestions.length - 1}
                     onClick={() => setCurrentIdx((prev) => prev + 1)}
+                    className="gap-1 text-xs"
                   >
-                    Next Question
+                    Next
+                    <ChevronRight className="w-4 h-4" />
                   </Button>
                 </div>
               </CardFooter>
             </Card>
           ) : (
-            /* Test Completed Results View */
-            <Card className="border border-emerald-500/30 bg-card shadow-lg">
+            <Card className="border border-border/70 shadow-md bg-card/70 backdrop-blur-xl">
               <CardHeader className="text-center border-b border-border/50 pb-6">
-                <div className="mx-auto w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center mb-3">
-                  <Trophy className="w-8 h-8 text-emerald-500" />
+                <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-500 mx-auto flex items-center justify-center mb-3">
+                  <CheckCircle className="w-6 h-6" />
                 </div>
-                <CardTitle className="text-2xl font-bold">Assessment Completed!</CardTitle>
-                <p className="text-sm text-muted-foreground">Evaluated synchronously with wall-clock precision timer.</p>
+                <CardTitle className="text-2xl font-bold">Assessment Submitted Successfully!</CardTitle>
+                <CardDescription className="text-sm">
+                  Your response has been calculated with synchronous server precision.
+                </CardDescription>
               </CardHeader>
 
               <CardContent className="pt-6 space-y-6">
@@ -473,7 +492,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
                   <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
                     <p className="text-xs text-muted-foreground font-semibold">Total Score</p>
-                    <p className="text-2xl font-bold text-primary">{savedResult?.score ?? 0} / 50</p>
+                    <p className="text-2xl font-bold text-primary">{savedResult?.score ?? 0} Marks</p>
                   </div>
                   <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                     <p className="text-xs text-muted-foreground font-semibold">Correct</p>
@@ -496,18 +515,18 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                     Solution Breakdown & Explanations
                   </h3>
 
-                  {SAMPLE_QUESTIONS.map((q, idx) => {
+                  {activeQuestions.map((q, idx) => {
                     const userSelectedId = getAnswer(testId, q.id)
-                    const correctOpt = q.options.find((o) => o.id === q._correctOptionId)
-                    const userOpt = q.options.find((o) => o.id === userSelectedId)
-                    const isCorrect = userSelectedId === q._correctOptionId
+                    const correctOpt = q.options?.find((o: any) => o.isCorrect || o.id === q._correctOptionId)
+                    const userOpt = q.options?.find((o: any) => o.id === userSelectedId)
+                    const isCorrect = userSelectedId === correctOpt?.id || userSelectedId === q._correctOptionId
 
                     return (
                       <div key={q.id} className="p-4 rounded-xl border border-border/60 bg-card/50 space-y-2">
                         <div className="flex items-center justify-between text-xs font-semibold">
                           <span>Q{idx + 1}. {q.title}</span>
                           <span className={isCorrect ? "text-emerald-500" : userSelectedId ? "text-red-500" : "text-muted-foreground"}>
-                            {isCorrect ? "Correct (+10)" : userSelectedId ? `Wrong (-${q.negativePoints})` : "Unanswered (0)"}
+                            {isCorrect ? "Correct" : userSelectedId ? `Wrong (-${q.negativePoints || 0})` : "Unanswered (0)"}
                           </span>
                         </div>
                         <p className="text-sm font-medium">{q.questionText}</p>
@@ -519,9 +538,11 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                         <div className="text-xs text-muted-foreground pt-1">
                           <span className="font-semibold text-emerald-400">Correct Answer:</span> {correctOpt?.optionKey}. {correctOpt?.optionText}
                         </div>
-                        <div className="text-xs text-muted-foreground bg-muted/30 p-2.5 rounded-lg border border-border/40 mt-2">
-                          <span className="font-semibold text-foreground">Explanation:</span> {q._explanation}
-                        </div>
+                        {(q.explanation || q._explanation) && (
+                          <div className="text-xs text-muted-foreground bg-muted/30 p-2.5 rounded-lg border border-border/40 mt-2">
+                            <span className="font-semibold text-foreground">Explanation:</span> {q.explanation || q._explanation}
+                          </div>
+                        )}
                       </div>
                     )
                   })}
@@ -551,7 +572,7 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-5 gap-2">
-                {SAMPLE_QUESTIONS.map((q, idx) => (
+                {activeQuestions.map((q, idx) => (
                   <button
                     key={q.id}
                     onClick={() => setCurrentIdx(idx)}
