@@ -170,6 +170,10 @@ function AdminAptitudeContent() {
   const [optC, setOptC] = useState("")
   const [optD, setOptD] = useState("")
   const [correctKey, setCorrectKey] = useState("A")
+  const [optAImageMediaId, setOptAImageMediaId] = useState<string | null>(null)
+  const [optBImageMediaId, setOptBImageMediaId] = useState<string | null>(null)
+  const [optCImageMediaId, setOptCImageMediaId] = useState<string | null>(null)
+  const [optDImageMediaId, setOptDImageMediaId] = useState<string | null>(null)
 
   // Test Form State (with Auto Slug Generator)
   const [testTitle, setTestTitle] = useState("")
@@ -211,6 +215,10 @@ function AdminAptitudeContent() {
       setOptB(q.options[1]?.optionText || "")
       setOptC(q.options[2]?.optionText || "")
       setOptD(q.options[3]?.optionText || "")
+      setOptAImageMediaId(q.options[0]?.imageMediaId || null)
+      setOptBImageMediaId(q.options[1]?.imageMediaId || null)
+      setOptCImageMediaId(q.options[2]?.imageMediaId || null)
+      setOptDImageMediaId(q.options[3]?.imageMediaId || null)
       const correctOpt = q.options.find((o: any) => o.isCorrect)
       if (correctOpt) setCorrectKey(correctOpt.optionKey)
     }
@@ -267,10 +275,10 @@ function AdminAptitudeContent() {
         imageMediaId,
         imageUrl,
         options: [
-          { optionKey: "A", optionText: optA, isCorrect: correctKey === "A", orderIndex: 0 },
-          { optionKey: "B", optionText: optB, isCorrect: correctKey === "B", orderIndex: 1 },
-          { optionKey: "C", optionText: optC, isCorrect: correctKey === "C", orderIndex: 2 },
-          { optionKey: "D", optionText: optD, isCorrect: correctKey === "D", orderIndex: 3 },
+          { optionKey: "A", optionText: optA, isCorrect: correctKey === "A", orderIndex: 0, imageMediaId: optAImageMediaId },
+          { optionKey: "B", optionText: optB, isCorrect: correctKey === "B", orderIndex: 1, imageMediaId: optBImageMediaId },
+          { optionKey: "C", optionText: optC, isCorrect: correctKey === "C", orderIndex: 2, imageMediaId: optCImageMediaId },
+          { optionKey: "D", optionText: optD, isCorrect: correctKey === "D", orderIndex: 3, imageMediaId: optDImageMediaId },
         ],
       }
 
@@ -683,23 +691,70 @@ function AdminAptitudeContent() {
 
                   {/* Options Input A, B, C, D */}
                   <div className="space-y-3 pt-2">
-                    <Label className="text-sm font-semibold">Multiple Choice Options</Label>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold">A</Badge>
-                        <Input placeholder="Option A text" value={optA} onChange={(e) => setOptA(e.target.value)} required />
+                    <Label className="text-sm font-semibold">Multiple Choice Options (Text & Optional Diagram Images)</Label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Option A */}
+                      <div className="p-3 rounded-xl border border-border/60 bg-card/40 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold shrink-0">A</Badge>
+                          <Input placeholder="Option A text" value={optA} onChange={(e) => setOptA(e.target.value)} required className="flex-1" />
+                        </div>
+                        <div className="pl-11">
+                          <ImageUploader
+                            purpose="problem_image"
+                            currentMediaId={optAImageMediaId}
+                            onUploadSuccess={(mediaId) => setOptAImageMediaId(mediaId)}
+                            onRemove={() => setOptAImageMediaId(null)}
+                          />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold">B</Badge>
-                        <Input placeholder="Option B text" value={optB} onChange={(e) => setOptB(e.target.value)} required />
+
+                      {/* Option B */}
+                      <div className="p-3 rounded-xl border border-border/60 bg-card/40 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold shrink-0">B</Badge>
+                          <Input placeholder="Option B text" value={optB} onChange={(e) => setOptB(e.target.value)} required className="flex-1" />
+                        </div>
+                        <div className="pl-11">
+                          <ImageUploader
+                            purpose="problem_image"
+                            currentMediaId={optBImageMediaId}
+                            onUploadSuccess={(mediaId) => setOptBImageMediaId(mediaId)}
+                            onRemove={() => setOptBImageMediaId(null)}
+                          />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold">C</Badge>
-                        <Input placeholder="Option C text" value={optC} onChange={(e) => setOptC(e.target.value)} required />
+
+                      {/* Option C */}
+                      <div className="p-3 rounded-xl border border-border/60 bg-card/40 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold shrink-0">C</Badge>
+                          <Input placeholder="Option C text" value={optC} onChange={(e) => setOptC(e.target.value)} required className="flex-1" />
+                        </div>
+                        <div className="pl-11">
+                          <ImageUploader
+                            purpose="problem_image"
+                            currentMediaId={optCImageMediaId}
+                            onUploadSuccess={(mediaId) => setOptCImageMediaId(mediaId)}
+                            onRemove={() => setOptCImageMediaId(null)}
+                          />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold">D</Badge>
-                        <Input placeholder="Option D text" value={optD} onChange={(e) => setOptD(e.target.value)} required />
+
+                      {/* Option D */}
+                      <div className="p-3 rounded-xl border border-border/60 bg-card/40 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="h-9 w-9 flex items-center justify-center font-bold shrink-0">D</Badge>
+                          <Input placeholder="Option D text" value={optD} onChange={(e) => setOptD(e.target.value)} required className="flex-1" />
+                        </div>
+                        <div className="pl-11">
+                          <ImageUploader
+                            purpose="problem_image"
+                            currentMediaId={optDImageMediaId}
+                            onUploadSuccess={(mediaId) => setOptDImageMediaId(mediaId)}
+                            onRemove={() => setOptDImageMediaId(null)}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1344,10 +1399,15 @@ function AdminAptitudeContent() {
                     <ProtectedImage mediaId={previewQuestion.imageMediaId} fallbackUrl={previewQuestion.imageUrl} alt={previewQuestion.title} className="max-h-60 rounded-lg object-contain" />
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-3">
                   {previewQuestion.options?.map((opt: any) => (
-                    <div key={opt.optionKey} className={`p-3 rounded-lg border text-xs font-semibold ${opt.isCorrect ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-400" : "bg-card/40 border-border/40"}`}>
-                      {opt.optionKey}. {opt.optionText} {opt.isCorrect ? "(Correct)" : ""}
+                    <div key={opt.optionKey} className={`p-3 rounded-xl border text-xs font-semibold flex flex-col gap-2 ${opt.isCorrect ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-400" : "bg-card/40 border-border/40"}`}>
+                      <span>{opt.optionKey}. {opt.optionText} {opt.isCorrect ? "(Correct)" : ""}</span>
+                      {(opt.imageMediaId || opt.imageUrl) && (
+                        <div className="rounded-lg overflow-hidden border border-border/40 bg-background/80 p-2 flex justify-center">
+                          <ProtectedImage mediaId={opt.imageMediaId} fallbackUrl={opt.imageUrl} alt={`Option ${opt.optionKey}`} className="max-h-28 object-contain rounded-md" />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1373,10 +1433,10 @@ const SAMPLE_ADMIN_QUESTIONS = [
     points: 10,
     negativePoints: 2.5,
     options: [
-      { optionKey: "A", optionText: "Inverted Triangle with Circle", isCorrect: false },
-      { optionKey: "B", optionText: "Shaded Pentagon with Dual Lines", isCorrect: true },
-      { optionKey: "C", optionText: "Crossed Diamond", isCorrect: false },
-      { optionKey: "D", optionText: "Dotted Oval", isCorrect: false },
+      { optionKey: "A", optionText: "Inverted Triangle with Circle", imageMediaId: "806ede85-9c43-4286-b691-d9776fba8539", isCorrect: false },
+      { optionKey: "B", optionText: "Shaded Pentagon with Dual Lines", imageMediaId: "806ede85-9c43-4286-b691-d9776fba8539", isCorrect: true },
+      { optionKey: "C", optionText: "Crossed Diamond", imageMediaId: "806ede85-9c43-4286-b691-d9776fba8539", isCorrect: false },
+      { optionKey: "D", optionText: "Dotted Oval", imageMediaId: "806ede85-9c43-4286-b691-d9776fba8539", isCorrect: false },
     ],
   },
   {
