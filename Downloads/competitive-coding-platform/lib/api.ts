@@ -37,7 +37,7 @@ export interface Pagination {
 }
 
 export type Difficulty = "EASY" | "MEDIUM" | "HARD"
-export type UserRole = "USER" | "ADMIN" | "MODERATOR" | "COLLEGE_ADMIN" | "TEACHER"
+export type UserRole = "USER" | "ADMIN" | "MODERATOR" | "COLLEGE_ADMIN" | "TEACHER" | "PROBLEM_SETTER"
 export type ContestStatus = "DRAFT" | "SCHEDULED" | "RUNNING" | "ENDED" | "CANCELLED"
 export type ContestType = "PUBLIC" | "PRIVATE" | "COLLEGE"
 export type SubmissionStatus =
@@ -591,9 +591,19 @@ let authToken: string | null = null
 /** Called by the auth store whenever the token changes. */
 export function setAuthToken(token: string | null) {
   authToken = token
+  if (typeof window !== "undefined") {
+    if (token) {
+      localStorage.setItem("jwt_token", token)
+    } else {
+      localStorage.removeItem("jwt_token")
+    }
+  }
 }
 
 export function getAuthToken() {
+  if (!authToken && typeof window !== "undefined") {
+    authToken = localStorage.getItem("jwt_token")
+  }
   return authToken
 }
 
@@ -1356,3 +1366,79 @@ export function displayName(user: { firstName?: string | null; lastName?: string
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ")
   return name || user.username || "User"
 }
+
+// ---------- Media & Image Upload API ----------
+
+export const mediaApi = {
+  url(mediaId?: string | null): string {
+    if (!mediaId) return ""
+    if (mediaId.startsWith("http://") || mediaId.startsWith("https://") || mediaId.startsWith("/")) {
+      return mediaId
+    }
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    return `${apiBase}/api/media/${mediaId}`
+  },
+
+  async fetchProtectedImage(mediaId: string): Promise<string> {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    const token = typeof window !== "undefined" ? localStorage.getItem("jwt_token") : ""
+
+    const res = await fetch(`${apiBase}/api/media/${mediaId}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+
+    if (!res.ok) {
+      throw new Error(`Failed to load protected image: HTTP ${res.status}`)
+    }
+
+    const blob = await res.blob()
+    return URL.createObjectURL(blob)
+  },
+}
+
+export const uploadApi = {
+  async uploadAvatar(file: File) {
+    const formData = new FormData()
+    formData.append("file", file)
+    const token = localStorage.getItem("jwt_token") || ""
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+
+    const res = await fetch(`${apiBase}/api/media/avatar`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    })
+
+    return (await res.json()) as {
+      success: boolean
+      data?: { mediaId: string; mimeType: string; size: number }
+      error?: string
+    }
+  },
+
+  async uploadProblemImage(file: File) {
+    const formData = new FormData()
+    formData.append("file", file)
+    const token = localStorage.getItem("jwt_token") || ""
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+
+    const res = await fetch(`${apiBase}/api/media/problem-image`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    })
+
+    return (await res.json()) as {
+      success: boolean
+      data?: { mediaId: string; mimeType: string; size: number }
+      error?: string
+    }
+  },
+}
+

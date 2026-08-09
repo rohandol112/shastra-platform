@@ -18,6 +18,7 @@ import {
   FileCode2,
   Loader2,
   Building2,
+  Brain,
 } from "lucide-react"
 import { adminApi, API_ORIGIN, type AdminAnalytics } from "@/lib/api"
 import { useAuthStore } from "@/lib/stores/auth-store"
@@ -297,6 +298,7 @@ function AdminDashboard() {
             { label: "Manage Users", href: "/admin/users", icon: Users, adminOnly: true },
             { label: "Manage Colleges", href: "/admin/colleges", icon: Building2, adminOnly: true },
             { label: "Manage Students", href: "/admin/students", icon: Users },
+            { label: "Aptitude Engine", href: "/admin/aptitude", icon: Brain },
             { label: "Problem CMS", href: "/admin/problems", icon: Code2 },
             { label: "Contests", href: "/admin/contests", icon: Trophy },
             { label: "Submissions", href: "/admin/submissions", icon: FileCode2 },
