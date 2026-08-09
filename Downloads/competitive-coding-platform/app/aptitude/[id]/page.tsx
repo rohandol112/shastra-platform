@@ -26,7 +26,7 @@ interface SampleQuestionType {
   difficulty: string
   points: number
   negativePoints: number
-  options: { id: string; optionKey: string; optionText: string }[]
+  options: { id: string; optionKey: string; optionText: string; imageMediaId?: string; imageUrl?: string }[]
   _correctOptionId: string
   _explanation: string
 }
@@ -398,7 +398,19 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
                         }`}>
                           {opt.optionKey}
                         </div>
-                        <span className="text-foreground text-sm font-semibold flex-1">{opt.optionText}</span>
+                        <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-3">
+                          <span className="text-foreground text-sm font-semibold">{opt.optionText}</span>
+                          {(opt.imageMediaId || opt.imageUrl) && (
+                            <div className="relative max-w-xs overflow-hidden rounded-lg border border-border/60 bg-muted/30 p-1.5 shadow-xs">
+                              <ProtectedImage
+                                mediaId={opt.imageMediaId}
+                                fallbackUrl={opt.imageUrl}
+                                alt={`Option ${opt.optionKey} Diagram`}
+                                className="max-h-36 w-auto object-contain rounded-md"
+                              />
+                            </div>
+                          )}
+                        </div>
                         {isSelected && (
                           <div className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />
                         )}

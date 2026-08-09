@@ -21,6 +21,7 @@ import {
   Brain,
   Lightbulb,
 } from "lucide-react"
+import { ProtectedImage } from "@/components/media/protected-image"
 
 interface AnalysisOption {
   id: string
@@ -28,6 +29,8 @@ interface AnalysisOption {
   optionText: string
   isCorrect: boolean
   orderIndex: number
+  imageMediaId?: string | null
+  imageUrl?: string | null
 }
 
 interface AnalysisQuestion {
@@ -349,9 +352,21 @@ export default function AptitudeAnalysisPage({ params }: { params: Promise<{ id:
                           >
                             <span className="font-bold text-muted-foreground w-6 text-center shrink-0">{opt.optionKey}.</span>
                             {optIcon}
-                            <span className={`flex-1 ${isSelected || isCorrectOpt ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-                              {opt.optionText}
-                            </span>
+                            <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-3">
+                              <span className={isSelected || isCorrectOpt ? "font-semibold text-foreground" : "text-muted-foreground"}>
+                                {opt.optionText}
+                              </span>
+                              {(opt.imageMediaId || opt.imageUrl) && (
+                                <div className="relative max-w-xs overflow-hidden rounded-lg border border-border/60 bg-muted/30 p-1.5 shadow-xs">
+                                  <ProtectedImage
+                                    mediaId={opt.imageMediaId}
+                                    fallbackUrl={opt.imageUrl}
+                                    alt={`Option ${opt.optionKey} Diagram`}
+                                    className="max-h-36 w-auto object-contain rounded-md"
+                                  />
+                                </div>
+                              )}
+                            </div>
                             {optLabel && (
                               <Badge
                                 variant="outline"
