@@ -9,6 +9,8 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Badge } from "@/components/ui/badge"
 import { Brain, Clock, Award, ArrowRight, Sparkles, BookOpen } from "lucide-react"
 
+import { AuthGuard } from "@/components/admin-guard"
+
 interface AptitudeTest {
   id: string
   title: string
@@ -21,7 +23,15 @@ interface AptitudeTest {
   createdAt: string
 }
 
-export default function AptitudeListPage() {
+export default function AptitudeListPageWrapper() {
+  return (
+    <AuthGuard>
+      <AptitudeListPage />
+    </AuthGuard>
+  )
+}
+
+function AptitudeListPage() {
   const [tests, setTests] = useState<AptitudeTest[]>([])
   const [loading, setLoading] = useState(true)
 
