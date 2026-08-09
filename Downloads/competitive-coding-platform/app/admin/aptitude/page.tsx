@@ -226,7 +226,7 @@ function AdminAptitudeContent() {
     setActiveTab("question")
   }
 
-  const handleEditTestClick = (test: any) => {
+  const handleEditTestClick = async (test: any) => {
     setEditingTestId(test.id)
     setTestTitle(test.title || "")
     setTestSlug(test.slug || "")
@@ -236,7 +236,25 @@ function AdminAptitudeContent() {
     setIsPublic(Boolean(test.isPublic))
     setAllowRetake(Boolean(test.allowRetake))
     setMaxAttempts((test.maxAttempts || 1).toString())
-    setSelectedQuestionIds(test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || [])
+
+    let qIds = test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || []
+    if ((!qIds || qIds.length === 0) && test.id) {
+      try {
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+        const token = localStorage.getItem("jwt_token") || ""
+        const res = await fetch(`${apiBase}/api/portal/aptitude/tests/${test.id}`, {
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        }).then((r) => r.json())
+
+        if (res.success && res.data?.questions) {
+          qIds = res.data.questions.map((q: any) => q.id)
+        }
+      } catch (err) {
+        console.error("Error fetching question IDs for test edit:", err)
+      }
+    }
+
+    setSelectedQuestionIds(qIds)
     setActiveTab("test")
   }
 

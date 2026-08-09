@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, memo } from "react"
 import { mediaApi } from "@/lib/api"
 import { Loader2, ImageOff, Maximize2, ZoomIn, X } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -13,7 +13,7 @@ interface ProtectedImageProps {
   enableZoom?: boolean
 }
 
-export function ProtectedImage({
+export const ProtectedImage = memo(function ProtectedImage({
   mediaId,
   fallbackUrl,
   alt = "Question Diagram",
@@ -130,4 +130,4 @@ export function ProtectedImage({
       )}
     </>
   )
-}
+})

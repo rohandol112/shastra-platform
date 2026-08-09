@@ -206,8 +206,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
   }
 
   const currentQ = activeQuestions[currentIdx] || activeQuestions[0]
-  const currentAnswer = mounted ? getAnswer(testId, currentQ.id) || "" : ""
-  const currentIsReviewed = mounted ? isReviewed(testId, currentQ.id) : false
+  const currentAnswer = useAptitudeStore((s) => s.answers[`${testId}:${currentQ.id}`]) || ""
+  const currentIsReviewed = useAptitudeStore((s) => Boolean(s.markedForReview[`${testId}:${currentQ.id}`]))
 
   const handleSelectOption = (optionId: string) => {
     if (isCompleted) return
