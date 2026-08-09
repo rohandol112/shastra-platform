@@ -1119,13 +1119,13 @@ function AdminAptitudeContent() {
                             if (!q) return null
                             return (
                               <div key={qId} className="flex items-center justify-between p-2.5 rounded-lg bg-card border border-border/60 text-xs">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-bold text-primary w-5">#{idx + 1}</span>
-                                  <span className="font-semibold text-foreground">{q.title}</span>
-                                  <Badge variant="outline" className="text-[10px]">{q.category}</Badge>
-                                  <span className="text-emerald-400 font-bold">+{q.points || 10} pts</span>
+                                <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
+                                  <span className="font-bold text-primary w-5 shrink-0">#{idx + 1}</span>
+                                  <span className="font-semibold text-foreground truncate min-w-0 flex-1">{q.title}</span>
+                                  <Badge variant="outline" className="text-[10px] shrink-0">{q.category}</Badge>
+                                  <span className="text-emerald-400 font-bold shrink-0">+{q.points || 10} pts</span>
                                 </div>
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-1 shrink-0">
                                   <Button
                                     type="button"
                                     variant="ghost"
@@ -1166,7 +1166,7 @@ function AdminAptitudeContent() {
                               isChecked ? "bg-primary/10" : "hover:bg-muted/30"
                             }`}
                           >
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3 min-w-0 flex-1 mr-3">
                               <div
                                 className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all shrink-0 ${
                                   isChecked
@@ -1176,14 +1176,14 @@ function AdminAptitudeContent() {
                               >
                                 {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                               </div>
-                              <div>
-                                <span className="font-bold text-foreground text-sm">{q.title}</span>
-                                <p className="text-muted-foreground line-clamp-1 text-xs">{q.questionText}</p>
+                              <div className="min-w-0 flex-1">
+                                <span className="font-bold text-foreground text-sm block truncate">{q.title}</span>
+                                <p className="text-muted-foreground line-clamp-1 text-xs truncate">{q.questionText}</p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <Badge variant="outline" className="text-[10px]">{q.category}</Badge>
-                              <span className="font-bold text-emerald-400 text-xs">+{q.points || 10} pts</span>
+                            <div className="flex items-center gap-2 shrink-0 ml-2">
+                              <Badge variant="outline" className="text-[10px] shrink-0">{q.category}</Badge>
+                              <span className="font-bold text-emerald-400 text-xs shrink-0">+{q.points || 10} pts</span>
                             </div>
                           </div>
                         )
