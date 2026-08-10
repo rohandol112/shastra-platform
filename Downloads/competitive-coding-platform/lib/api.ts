@@ -924,6 +924,112 @@ export const leaderboardApi = {
   },
 }
 
+// ---------- Contest sections ----------
+
+/**
+ * A contest may run any combination of these — all three, or just one. CODING
+ * draws from the problem library; APTITUDE and TECHNICAL share the MCQ bank and
+ * differ only in which categories they pull from.
+ */
+export type ContestSectionKind = "CODING" | "APTITUDE" | "TECHNICAL"
+
+export const SECTION_KINDS: ContestSectionKind[] = ["CODING", "APTITUDE", "TECHNICAL"]
+
+export const SECTION_LABELS: Record<ContestSectionKind, string> = {
+  CODING: "Coding",
+  APTITUDE: "Aptitude",
+  TECHNICAL: "Technical",
+}
+
+export interface ContestSectionConfig {
+  kind: ContestSectionKind
+  title?: string
+  instructions?: string | null
+  orderIndex?: number
+  /** null = bounded only by the contest clock. */
+  durationMinutes?: number | null
+  enabled?: boolean
+}
+
+export interface McqOption {
+  id: string
+  optionKey: string
+  optionText: string
+  isCorrect?: boolean
+  orderIndex: number
+  imageMediaId?: string | null
+  imageUrl?: string | null
+}
+
+export interface ContestSectionQuestion {
+  questionId: string
+  title: string
+  questionText: string
+  category: string
+  difficulty: Difficulty
+  marks: number
+  negativeMarks: number
+  orderIndex: number
+  explanation?: string | null
+  imageMediaId?: string | null
+  options: McqOption[]
+}
+
+export interface ContestSectionProblem {
+  problemId: string
+  title: string
+  slug: string
+  difficulty: Difficulty
+  points: number
+  bonusPoints: number
+  orderIndex: number
+}
+
+export interface ContestSection {
+  id: string
+  contestId: string
+  kind: ContestSectionKind
+  title: string
+  instructions: string | null
+  orderIndex: number
+  durationMinutes: number | null
+  totalMarks: number
+  isEnabled: boolean
+  problems: ContestSectionProblem[]
+  questions: ContestSectionQuestion[]
+}
+
+export interface BulkRowError {
+  row: number
+  message: string
+}
+
+export interface BulkQuestionImportResult {
+  sectionId: string
+  imported: number
+  attached: number
+  totalMarks: number
+  /** Rows that failed validation and were left out. */
+  skipped: BulkRowError[]
+}
+
+export interface BulkQuestionPreview {
+  valid: number
+  errors: BulkRowError[]
+  sample: { title: string; questionText: string; options: { optionText: string; isCorrect?: boolean }[] }[]
+}
+
+export interface AptitudeBankQuestion {
+  id: string
+  title: string
+  questionText: string
+  category: string
+  difficulty: Difficulty
+  points: number
+  negativePoints: number
+  options?: McqOption[]
+}
+
 // ---------- Admin (dashboard) ----------
 
 export const adminApi = {
@@ -1217,6 +1323,72 @@ export const adminApi = {
     return request<unknown>(`/dashboard/contests/${contestId}/problems/${problemId}`, { method: "DELETE" })
   },
 
+  // Contest sections (coding / aptitude / technical — each one optional)
+
+  contestSections(contestId: string) {
+    return request<ContestSection[]>(`/dashboard/contests/${contestId}/sections`)
+  },
+
+  /** Declares which sections the contest runs. Omitted kinds are removed. */
+  configureContestSections(contestId: string, sections: ContestSectionConfig[]) {
+    return request<ContestSection[]>(`/dashboard/contests/${contestId}/sections`, {
+      method: "PUT",
+      body: { sections },
+    })
+  },
+
+  setSectionProblems(
+    contestId: string,
+    kind: ContestSectionKind,
+    problems: { problemId: string; points?: number; bonusPoints?: number }[]
+  ) {
+    return request<{ sectionId: string; count: number; totalMarks: number }>(
+      `/dashboard/contests/${contestId}/sections/${kind}/problems`,
+      { method: "PUT", body: { problems } }
+    )
+  },
+
+  setSectionQuestions(
+    contestId: string,
+    kind: ContestSectionKind,
+    questions: { questionId: string; marks?: number; negativeMarks?: number }[]
+  ) {
+    return request<{ sectionId: string; count: number; totalMarks: number }>(
+      `/dashboard/contests/${contestId}/sections/${kind}/questions`,
+      { method: "PUT", body: { questions } }
+    )
+  },
+
+  /**
+   * Creates MCQs and attaches them in one call — backs both bulk upload and
+   * writing a single question. Pass CSV text as `csv`, or an array as
+   * `questions`. `append` keeps whatever the section already had.
+   */
+  importSectionQuestions(
+    contestId: string,
+    kind: ContestSectionKind,
+    payload: { csv: string } | { questions: unknown[] },
+    opts: { append?: boolean } = {}
+  ) {
+    return request<BulkQuestionImportResult>(
+      `/dashboard/contests/${contestId}/sections/${kind}/questions/import`,
+      { method: "POST", body: payload, query: { append: opts.append ? "true" : undefined } }
+    )
+  },
+
+  /** Dry run — validates an upload and reports bad rows without writing. */
+  previewSectionImport(kind: ContestSectionKind, payload: { csv: string } | { questions: unknown[] }) {
+    return request<BulkQuestionPreview>(`/dashboard/contests/sections/${kind}/questions/preview`, {
+      method: "POST",
+      body: payload,
+    })
+  },
+
+  /** The shared MCQ bank, used to pick existing questions into a section. */
+  aptitudeQuestionBank() {
+    return request<AptitudeBankQuestion[]>("/dashboard/aptitude/questions")
+  },
+
   updateContestStatus(contestId: string, status: ContestStatus) {
     return request<{ id: string; status: ContestStatus }>(`/dashboard/contests/${contestId}/status`, {
       method: "PATCH",
@@ -1375,12 +1547,12 @@ export const mediaApi = {
     if (mediaId.startsWith("http://") || mediaId.startsWith("https://") || mediaId.startsWith("/")) {
       return mediaId
     }
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    const apiBase = API_ORIGIN
     return `${apiBase}/api/media/${mediaId}`
   },
 
   async fetchProtectedImage(mediaId: string): Promise<string> {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    const apiBase = API_ORIGIN
     const token = typeof window !== "undefined" ? localStorage.getItem("jwt_token") : ""
 
     const res = await fetch(`${apiBase}/api/media/${mediaId}`, {
@@ -1403,7 +1575,7 @@ export const uploadApi = {
     const formData = new FormData()
     formData.append("file", file)
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    const apiBase = API_ORIGIN
 
     const res = await fetch(`${apiBase}/api/media/avatar`, {
       method: "POST",
@@ -1424,7 +1596,7 @@ export const uploadApi = {
     const formData = new FormData()
     formData.append("file", file)
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    const apiBase = API_ORIGIN
 
     const res = await fetch(`${apiBase}/api/media/problem-image`, {
       method: "POST",

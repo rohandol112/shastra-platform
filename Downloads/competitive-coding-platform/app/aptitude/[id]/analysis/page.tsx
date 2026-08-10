@@ -7,6 +7,7 @@ import { Footer } from "@/components/ui/footer"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { API_ORIGIN } from "@/lib/api"
 import {
   ArrowLeft,
   CheckCircle2,
@@ -81,7 +82,7 @@ export default function AptitudeAnalysisPage({ params }: { params: Promise<{ id:
 
   useEffect(() => {
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    const apiBase = API_ORIGIN
 
     fetch(`${apiBase}/api/portal/aptitude/tests/${testId}/analysis`, {
       headers: { Authorization: `Bearer ${token}` },

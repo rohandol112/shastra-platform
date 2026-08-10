@@ -12,6 +12,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
+import { API_ORIGIN } from "@/lib/api"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -112,7 +113,7 @@ function AdminAptitudeContent() {
   const fetchQuestions = async () => {
     setIsLoadingQuestions(true)
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       const res = await fetch(`${apiBase}/api/dashboard/aptitude/questions`, {
         headers: {
@@ -135,7 +136,7 @@ function AdminAptitudeContent() {
   const fetchTests = async () => {
     setIsLoadingTests(true)
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       const res = await fetch(`${apiBase}/api/dashboard/aptitude/tests`, {
         headers: {
@@ -240,7 +241,7 @@ function AdminAptitudeContent() {
     let qIds = test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || []
     if ((!qIds || qIds.length === 0) && test.id) {
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+        const apiBase = API_ORIGIN
         const token = localStorage.getItem("jwt_token") || ""
         const res = await fetch(`${apiBase}/api/portal/aptitude/tests/${test.id}`, {
           headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -279,7 +280,7 @@ function AdminAptitudeContent() {
     setIsSubmitting(true)
 
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
 
       const payload = {
@@ -350,7 +351,7 @@ function AdminAptitudeContent() {
     setIsSubmitting(true)
 
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
 
       const payload = {
@@ -408,7 +409,7 @@ function AdminAptitudeContent() {
 
   const handleToggleTestPublish = async (testId: string, currentStatus: boolean) => {
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       const newStatus = !currentStatus
       const newStatusText = newStatus ? "PUBLISHED" : "DRAFT"
@@ -447,7 +448,7 @@ function AdminAptitudeContent() {
     if (!confirm(`Are you sure you want to re-grade all candidate attempts for "${testTitle}"?`)) return
     setIsSubmitting(true)
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       const res = await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}/regrade`, {
         method: "POST",
@@ -472,7 +473,7 @@ function AdminAptitudeContent() {
   const handleDeleteQuestion = async (qId: string) => {
     if (!confirm("Are you sure you want to delete this question?")) return
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       await fetch(`${apiBase}/api/dashboard/aptitude/questions/${qId}`, {
         method: "DELETE",
@@ -492,7 +493,7 @@ function AdminAptitudeContent() {
   const handleDeleteTest = async (testId: string) => {
     if (!confirm("Are you sure you want to delete this assessment test?")) return
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}`, {
         method: "DELETE",

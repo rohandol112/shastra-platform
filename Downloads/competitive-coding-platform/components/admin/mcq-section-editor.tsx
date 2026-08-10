@@ -1,0 +1,608 @@
+"use client"
+
+import { useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DifficultyBadge } from "@/components/ui/difficulty-badge"
+import { Loader2, Plus, Search, Upload, X, FileCheck2, AlertTriangle } from "lucide-react"
+import {
+  adminApi,
+  ApiError,
+  SECTION_LABELS,
+  type AptitudeBankQuestion,
+  type ContestSectionKind,
+  type Difficulty,
+  type BulkRowError,
+} from "@/lib/api"
+
+/** A question typed into the form — not yet written to the shared bank. */
+export interface WrittenQuestion {
+  key: string
+  title: string
+  questionText: string
+  category: string
+  difficulty: Difficulty
+  marks: number
+  negativeMarks: number
+  explanation: string
+  options: { optionText: string; isCorrect: boolean }[]
+}
+
+/** A question chosen from the existing bank. */
+export interface PickedQuestion {
+  questionId: string
+  title: string
+  questionText: string
+  category: string
+  difficulty: Difficulty
+  marks: number
+  negativeMarks: number
+}
+
+/**
+ * A pending bulk upload, kept as the raw text the admin supplied.
+ *
+ * Deliberately not parsed in the browser: the server already owns the parser,
+ * and re-implementing it here is how the two drift apart and start disagreeing
+ * about which rows are valid.
+ */
+export interface PendingUpload {
+  id: string
+  label: string
+  format: "csv" | "json"
+  raw: string
+  validCount: number
+  errors: BulkRowError[]
+}
+
+export interface McqSectionState {
+  picked: PickedQuestion[]
+  written: WrittenQuestion[]
+  uploads: PendingUpload[]
+}
+
+export const emptyMcqSection = (): McqSectionState => ({ picked: [], written: [], uploads: [] })
+
+export function countMcqQuestions(state: McqSectionState): number {
+  return (
+    state.picked.length +
+    state.written.length +
+    state.uploads.reduce((sum, u) => sum + u.validCount, 0)
+  )
+}
+
+const CATEGORIES = ["QUANTITATIVE", "LOGICAL", "VERBAL", "BRAIN_TEASER", "TECHNICAL"]
+const DIFFICULTIES: Difficulty[] = ["EASY", "MEDIUM", "HARD"]
+
+const CSV_TEMPLATE =
+  "question,optionA,optionB,optionC,optionD,correct,difficulty,marks,explanation\n" +
+  '"If a train covers 60 km, then 40 km, what is the total?",80 km,100 km,120 km,90 km,B,EASY,4,"60+40=100"'
+
+const blankOptions = () => [
+  { optionText: "", isCorrect: true },
+  { optionText: "", isCorrect: false },
+  { optionText: "", isCorrect: false },
+  { optionText: "", isCorrect: false },
+]
+
+export function McqSectionEditor({
+  kind,
+  state,
+  onChange,
+  bank,
+  bankLoading,
+}: {
+  kind: ContestSectionKind
+  state: McqSectionState
+  onChange: (next: McqSectionState) => void
+  bank: AptitudeBankQuestion[]
+  bankLoading: boolean
+}) {
+  const defaultCategory = kind === "TECHNICAL" ? "TECHNICAL" : "QUANTITATIVE"
+
+  // --- Write tab ---
+  const [draft, setDraft] = useState<Omit<WrittenQuestion, "key">>({
+    title: "",
+    questionText: "",
+    category: defaultCategory,
+    difficulty: "MEDIUM",
+    marks: 10,
+    negativeMarks: 0,
+    explanation: "",
+    options: blankOptions(),
+  })
+
+  // --- Upload tab ---
+  const [rawUpload, setRawUpload] = useState("")
+  const [checking, setChecking] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  // --- Bank tab ---
+  const [search, setSearch] = useState("")
+
+  const pickedIds = useMemo(() => new Set(state.picked.map((p) => p.questionId)), [state.picked])
+
+  const availableBank = useMemo(
+    () =>
+      bank.filter(
+        (q) =>
+          !pickedIds.has(q.id) &&
+          (search === "" ||
+            q.title?.toLowerCase().includes(search.toLowerCase()) ||
+            q.questionText?.toLowerCase().includes(search.toLowerCase())),
+      ),
+    [bank, pickedIds, search],
+  )
+
+  const addWritten = () => {
+    if (!draft.questionText.trim()) return toast.error("Question text is required")
+    const filled = draft.options.filter((o) => o.optionText.trim())
+    if (filled.length < 2) return toast.error("Give at least 2 options")
+    if (!draft.options.some((o) => o.isCorrect && o.optionText.trim())) {
+      return toast.error("Mark one option as correct")
+    }
+
+    onChange({
+      ...state,
+      written: [
+        ...state.written,
+        {
+          ...draft,
+          key: `w-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          title: draft.title.trim() || draft.questionText.trim().slice(0, 80),
+          options: filled,
+        },
+      ],
+    })
+    setDraft({
+      title: "",
+      questionText: "",
+      category: draft.category,
+      difficulty: draft.difficulty,
+      marks: draft.marks,
+      negativeMarks: draft.negativeMarks,
+      explanation: "",
+      options: blankOptions(),
+    })
+    toast.success("Question added")
+  }
+
+  /** Validates the pasted upload server-side before it is allowed into the section. */
+  const validateUpload = async (text: string, label: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return toast.error("Nothing to upload")
+
+    const looksJson = trimmed.startsWith("[") || trimmed.startsWith("{")
+    let payload: { csv: string } | { questions: unknown[] }
+
+    if (looksJson) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        payload = { questions: Array.isArray(parsed) ? parsed : parsed.questions ?? [] }
+      } catch {
+        return toast.error("That looks like JSON but does not parse")
+      }
+    } else {
+      payload = { csv: trimmed }
+    }
+
+    setChecking(true)
+    try {
+      const preview = await adminApi.previewSectionImport(kind, payload)
+      if (preview.valid === 0) {
+        toast.error(preview.errors[0]?.message ?? "No valid questions found")
+        return
+      }
+
+      onChange({
+        ...state,
+        uploads: [
+          ...state.uploads,
+          {
+            id: `u-${Date.now()}`,
+            label,
+            format: looksJson ? "json" : "csv",
+            raw: trimmed,
+            validCount: preview.valid,
+            errors: preview.errors,
+          },
+        ],
+      })
+      setRawUpload("")
+      if (fileRef.current) fileRef.current.value = ""
+      toast.success(
+        preview.errors.length
+          ? `${preview.valid} questions ready — ${preview.errors.length} row(s) skipped`
+          : `${preview.valid} questions ready`,
+      )
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not validate the upload")
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const total = countMcqQuestions(state)
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {total === 0
+            ? `No ${SECTION_LABELS[kind].toLowerCase()} questions yet.`
+            : `${total} question${total === 1 ? "" : "s"} in this section.`}
+        </p>
+      </div>
+
+      {/* Everything currently staged for this section */}
+      {total > 0 && (
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+          {state.picked.map((q) => (
+            <StagedRow
+              key={q.questionId}
+              text={q.title || q.questionText}
+              origin="Bank"
+              difficulty={q.difficulty}
+              marks={q.marks}
+              onMarks={(marks) =>
+                onChange({
+                  ...state,
+                  picked: state.picked.map((p) => (p.questionId === q.questionId ? { ...p, marks } : p)),
+                })
+              }
+              onRemove={() =>
+                onChange({ ...state, picked: state.picked.filter((p) => p.questionId !== q.questionId) })
+              }
+            />
+          ))}
+
+          {state.written.map((q) => (
+            <StagedRow
+              key={q.key}
+              text={q.title || q.questionText}
+              origin="Written"
+              difficulty={q.difficulty}
+              marks={q.marks}
+              onMarks={(marks) =>
+                onChange({
+                  ...state,
+                  written: state.written.map((w) => (w.key === q.key ? { ...w, marks } : w)),
+                })
+              }
+              onRemove={() => onChange({ ...state, written: state.written.filter((w) => w.key !== q.key) })}
+            />
+          ))}
+
+          {state.uploads.map((u) => (
+            <div
+              key={u.id}
+              className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-card p-3"
+            >
+              <FileCheck2 className="h-4 w-4 shrink-0 text-success" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{u.label}</p>
+                <p className="text-xs text-muted-foreground">
+                  {u.validCount} question{u.validCount === 1 ? "" : "s"} · {u.format.toUpperCase()}
+                  {u.errors.length > 0 && ` · ${u.errors.length} row(s) skipped`}
+                </p>
+                {u.errors.length > 0 && (
+                  <ul className="mt-1 space-y-0.5">
+                    {u.errors.slice(0, 3).map((e) => (
+                      <li key={e.row} className="flex items-start gap-1 text-xs text-warning">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                        Row {e.row}: {e.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-destructive"
+                onClick={() => onChange({ ...state, uploads: state.uploads.filter((x) => x.id !== u.id) })}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Tabs defaultValue="write">
+        <TabsList>
+          <TabsTrigger value="write">Write</TabsTrigger>
+          <TabsTrigger value="upload">Bulk upload</TabsTrigger>
+          <TabsTrigger value="bank">From bank</TabsTrigger>
+        </TabsList>
+
+        {/* ---- Write one question ---- */}
+        <TabsContent value="write" className="space-y-4 pt-4">
+          <div className="space-y-2">
+            <Label className="text-foreground">Question</Label>
+            <Textarea
+              value={draft.questionText}
+              onChange={(e) => setDraft({ ...draft, questionText: e.target.value })}
+              placeholder="A train covers 60 km in 45 minutes. What is its average speed?"
+              rows={3}
+              className="border-input bg-background text-foreground"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-foreground">Options — click the circle to mark the correct one</Label>
+            {draft.options.map((opt, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      options: draft.options.map((o, j) => ({ ...o, isCorrect: j === i })),
+                    })
+                  }
+                  aria-label={`Mark option ${String.fromCharCode(65 + i)} correct`}
+                  className={
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors " +
+                    (opt.isCorrect
+                      ? "border-success bg-success/15 text-success"
+                      : "border-border text-muted-foreground hover:border-primary")
+                  }
+                >
+                  {String.fromCharCode(65 + i)}
+                </button>
+                <Input
+                  value={opt.optionText}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      options: draft.options.map((o, j) =>
+                        j === i ? { ...o, optionText: e.target.value } : o,
+                      ),
+                    })
+                  }
+                  placeholder={`Option ${String.fromCharCode(65 + i)}`}
+                  className="border-input bg-background text-foreground"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="space-y-2">
+              <Label className="text-foreground">Category</Label>
+              <Select value={draft.category} onValueChange={(v) => setDraft({ ...draft, category: v })}>
+                <SelectTrigger className="border-input bg-background text-foreground">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c.replace("_", " ")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-foreground">Difficulty</Label>
+              <Select
+                value={draft.difficulty}
+                onValueChange={(v) => setDraft({ ...draft, difficulty: v as Difficulty })}
+              >
+                <SelectTrigger className="border-input bg-background text-foreground">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DIFFICULTIES.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-foreground">Marks</Label>
+              <Input
+                type="number"
+                min={1}
+                value={draft.marks}
+                onChange={(e) => setDraft({ ...draft, marks: Number(e.target.value) })}
+                className="border-input bg-background text-foreground"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-foreground">Negative</Label>
+              <Input
+                type="number"
+                min={0}
+                step={0.25}
+                value={draft.negativeMarks}
+                onChange={(e) => setDraft({ ...draft, negativeMarks: Number(e.target.value) })}
+                className="border-input bg-background text-foreground"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-foreground">Explanation (optional)</Label>
+            <Textarea
+              value={draft.explanation}
+              onChange={(e) => setDraft({ ...draft, explanation: e.target.value })}
+              rows={2}
+              className="border-input bg-background text-foreground"
+            />
+          </div>
+
+          <Button onClick={addWritten}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add question
+          </Button>
+        </TabsContent>
+
+        {/* ---- Bulk upload ---- */}
+        <TabsContent value="upload" className="space-y-4 pt-4">
+          <p className="text-sm text-muted-foreground">
+            Paste CSV or a JSON array, or choose a file. It is checked before anything is saved, and bad rows
+            are reported rather than silently dropped.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.json,.txt"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                const text = await file.text()
+                setRawUpload(text)
+                void validateUpload(text, file.name)
+              }}
+            />
+            <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={checking}>
+              <Upload className="mr-2 h-4 w-4" />
+              Choose file
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setRawUpload(CSV_TEMPLATE)
+                toast.info("CSV template loaded — edit it and click Check")
+              }}
+            >
+              Use CSV template
+            </Button>
+          </div>
+
+          <Textarea
+            value={rawUpload}
+            onChange={(e) => setRawUpload(e.target.value)}
+            rows={8}
+            placeholder={CSV_TEMPLATE}
+            className="border-input bg-background font-mono text-xs text-foreground"
+          />
+
+          <Button onClick={() => validateUpload(rawUpload, "Pasted upload")} disabled={checking}>
+            {checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />}
+            {checking ? "Checking..." : "Check & add"}
+          </Button>
+        </TabsContent>
+
+        {/* ---- Pick from the existing bank ---- */}
+        <TabsContent value="bank" className="space-y-4 pt-4">
+          <div className="relative max-w-md">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search the question bank..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="border-input bg-background pl-9 text-foreground"
+            />
+          </div>
+
+          {bankLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : availableBank.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {bank.length === 0 ? "The question bank is empty — write or upload questions instead." : "No matches."}
+            </p>
+          ) : (
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {availableBank.map((q) => (
+                <div
+                  key={q.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{q.title || q.questionText}</p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <DifficultyBadge difficulty={q.difficulty} />
+                      <Badge variant="outline" className="text-xs">
+                        {String(q.category || "").replace("_", " ")}
+                      </Badge>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      onChange({
+                        ...state,
+                        picked: [
+                          ...state.picked,
+                          {
+                            questionId: q.id,
+                            title: q.title,
+                            questionText: q.questionText,
+                            category: q.category,
+                            difficulty: q.difficulty,
+                            marks: q.points ?? 10,
+                            negativeMarks: q.negativePoints ?? 0,
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus className="mr-1 h-4 w-4" />
+                    Add
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function StagedRow({
+  text,
+  origin,
+  difficulty,
+  marks,
+  onMarks,
+  onRemove,
+}: {
+  text: string
+  origin: string
+  difficulty: Difficulty
+  marks: number
+  onMarks: (marks: number) => void
+  onRemove: () => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-card p-3">
+      <Badge variant="outline" className="shrink-0 text-xs">
+        {origin}
+      </Badge>
+      <p className="min-w-0 flex-1 truncate text-sm text-foreground">{text}</p>
+      <DifficultyBadge difficulty={difficulty} />
+      <label className="flex items-center gap-1 text-xs text-muted-foreground">
+        Marks
+        <Input
+          type="number"
+          min={1}
+          value={marks}
+          onChange={(e) => onMarks(Number(e.target.value))}
+          className="h-8 w-20 border-input bg-background text-foreground"
+        />
+      </label>
+      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onRemove}>
+        <X className="h-4 w-4" />
+      </Button>
+    </div>
+  )
+}
