@@ -55,7 +55,7 @@ export interface PickedQuestion {
 export interface PendingUpload {
   id: string
   label: string
-  format: "csv" | "json"
+  format: "csv" | "json" | "text"
   raw: string
   validCount: number
   errors: BulkRowError[]
@@ -83,6 +83,21 @@ const DIFFICULTIES: Difficulty[] = ["EASY", "MEDIUM", "HARD"]
 const CSV_TEMPLATE =
   "question,optionA,optionB,optionC,optionD,correct,difficulty,marks,explanation\n" +
   '"If a train covers 60 km, then 40 km, what is the total?",80 km,100 km,120 km,90 km,B,EASY,4,"60+40=100"'
+
+/** The plain-text question-bank layout, blocks separated by a blank line. */
+const TEXT_TEMPLATE = `What is the time complexity of binary search?
+A) O(n)
+B) O(log n)
+C) O(n log n)
+D) O(1)
+ANSWER: B
+
+Which data structure backs recursion?
+A) Queue
+B) Heap
+C) Stack
+D) Array
+ANSWER: C`
 
 const blankOptions = () => [
   { optionText: "", isCorrect: true },
@@ -173,14 +188,59 @@ export function McqSectionEditor({
     toast.success("Question added")
   }
 
+  /**
+   * PDFs are extracted server-side; the returned text is staged and shown so the
+   * admin can see exactly what was read out of the file before saving.
+   */
+  const validatePdf = async (file: File) => {
+    setChecking(true)
+    try {
+      const preview = await adminApi.previewSectionImportPdf(kind, file)
+      if (!preview.extractedText || preview.valid === 0) {
+        toast.error(preview.errors?.[0]?.message ?? "No questions found in that PDF")
+        if (preview.extractedText) setRawUpload(preview.extractedText)
+        return
+      }
+
+      setRawUpload(preview.extractedText)
+      onChange({
+        ...state,
+        uploads: [
+          ...state.uploads,
+          {
+            id: `u-${Date.now()}`,
+            label: file.name,
+            format: "text",
+            raw: preview.extractedText,
+            validCount: preview.valid,
+            errors: preview.errors,
+          },
+        ],
+      })
+      if (fileRef.current) fileRef.current.value = ""
+      toast.success(
+        preview.errors.length
+          ? `${preview.valid} questions read from the PDF — ${preview.errors.length} skipped`
+          : `${preview.valid} questions read from the PDF`,
+      )
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not read that PDF")
+    } finally {
+      setChecking(false)
+    }
+  }
+
   /** Validates the pasted upload server-side before it is allowed into the section. */
   const validateUpload = async (text: string, label: string) => {
     const trimmed = text.trim()
     if (!trimmed) return toast.error("Nothing to upload")
 
     const looksJson = trimmed.startsWith("[") || trimmed.startsWith("{")
-    let payload: { csv: string } | { questions: unknown[] }
+    // Question-bank text: lettered options followed by an ANSWER line.
+    const looksText = /^\s*(?:ANSWER|ANS|CORRECT(?:\s+ANSWER)?)\s*[:\-]/im.test(trimmed)
+    const format: PendingUpload["format"] = looksJson ? "json" : looksText ? "text" : "csv"
 
+    let payload: { csv: string } | { questions: unknown[] }
     if (looksJson) {
       try {
         const parsed = JSON.parse(trimmed)
@@ -189,6 +249,7 @@ export function McqSectionEditor({
         return toast.error("That looks like JSON but does not parse")
       }
     } else {
+      // Text and CSV both travel as `csv`; the server sniffs which it is.
       payload = { csv: trimmed }
     }
 
@@ -207,7 +268,7 @@ export function McqSectionEditor({
           {
             id: `u-${Date.now()}`,
             label,
-            format: looksJson ? "json" : "csv",
+            format,
             raw: trimmed,
             validCount: preview.valid,
             errors: preview.errors,
@@ -450,19 +511,30 @@ export function McqSectionEditor({
         {/* ---- Bulk upload ---- */}
         <TabsContent value="upload" className="space-y-4 pt-4">
           <p className="text-sm text-muted-foreground">
-            Paste CSV or a JSON array, or choose a file. It is checked before anything is saved, and bad rows
-            are reported rather than silently dropped.
+            Paste a question bank, CSV, or a JSON array — or choose a file. The format is detected for you.
+            Everything is checked before it is saved, and bad blocks are reported rather than silently dropped.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Accepts <code>.txt</code>, <code>.aiken</code>, <code>.csv</code>, <code>.json</code> and{" "}
+            <code>.pdf</code>. Question-bank text is the question, then lettered options (<code>A)</code>,{" "}
+            <code>B)</code> …), then <code>ANSWER: B</code>. A blank line between questions is optional.
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,.json,.txt"
+              accept=".csv,.json,.txt,.aiken,.md,.pdf"
               className="hidden"
               onChange={async (e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
+                // A PDF is binary — reading it as text yields garbage, so it goes
+                // to the server, which extracts the text and hands it back.
+                if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
+                  void validatePdf(file)
+                  return
+                }
                 const text = await file.text()
                 setRawUpload(text)
                 void validateUpload(text, file.name)
@@ -472,23 +544,19 @@ export function McqSectionEditor({
               <Upload className="mr-2 h-4 w-4" />
               Choose file
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setRawUpload(CSV_TEMPLATE)
-                toast.info("CSV template loaded — edit it and click Check")
-              }}
-            >
-              Use CSV template
+            <Button variant="ghost" size="sm" onClick={() => setRawUpload(TEXT_TEMPLATE)}>
+              Text template
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setRawUpload(CSV_TEMPLATE)}>
+              CSV template
             </Button>
           </div>
 
           <Textarea
             value={rawUpload}
             onChange={(e) => setRawUpload(e.target.value)}
-            rows={8}
-            placeholder={CSV_TEMPLATE}
+            rows={10}
+            placeholder={TEXT_TEMPLATE}
             className="border-input bg-background font-mono text-xs text-foreground"
           />
 

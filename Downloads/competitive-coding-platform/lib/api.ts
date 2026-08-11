@@ -1030,6 +1030,98 @@ export interface AptitudeBankQuestion {
   options?: McqOption[]
 }
 
+// ---------- Sitting a multi-section contest ----------
+
+export type SectionAttemptStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "TIMED_OUT"
+
+export interface ExamSectionSummary {
+  id: string
+  kind: ContestSectionKind
+  title: string
+  instructions: string | null
+  orderIndex: number
+  durationMinutes: number | null
+  totalMarks: number
+  questionCount: number
+  problemCount: number
+  status: SectionAttemptStatus
+  startedAt: string | null
+  expiresAt: string | null
+  score: number | null
+}
+
+export interface ExamPaper {
+  contest: { id: string; title: string; slug: string; status: ContestStatus; startTime: string; endTime: string }
+  sections: ExamSectionSummary[]
+}
+
+/** A question as the student sees it — no isCorrect on the options. */
+export interface ExamQuestion {
+  questionId: string
+  title: string
+  questionText: string
+  category: string
+  difficulty: Difficulty
+  marks: number
+  negativeMarks: number
+  orderIndex: number
+  imageMediaId: string | null
+  options: { id: string; optionKey: string; optionText: string; imageMediaId?: string | null }[]
+  selectedOptionId: string | null
+}
+
+export interface ExamSectionPaper {
+  attemptId: string
+  section: {
+    id: string
+    kind: ContestSectionKind
+    title: string
+    instructions: string | null
+    durationMinutes: number | null
+    totalMarks: number
+  }
+  status: SectionAttemptStatus
+  startedAt: string
+  expiresAt: string | null
+  questions: ExamQuestion[]
+}
+
+export interface SectionResult {
+  attemptId: string
+  status: SectionAttemptStatus
+  score: number
+  totalQuestions: number
+  correctAnswers: number
+  wrongAnswers: number
+  unanswered: number
+}
+
+export const examApi = {
+  /** Every section of a contest with this student's progress. */
+  paper(contestIdOrSlug: string) {
+    return request<ExamPaper>(`/portal/contests/${contestIdOrSlug}/sections`)
+  },
+
+  /** Opens or resumes an MCQ section. Resuming never restarts the clock. */
+  openSection(contestIdOrSlug: string, kind: ContestSectionKind) {
+    return request<ExamSectionPaper>(`/portal/contests/${contestIdOrSlug}/sections/${kind}/start`, {
+      method: "POST",
+    })
+  },
+
+  /** Saves one answer. Pass null to clear it — clearing costs no negative marks. */
+  answer(attemptId: string, questionId: string, selectedOptionId: string | null, timeSpentSeconds = 0) {
+    return request<{ questionId: string; selectedOptionId: string | null; saved: boolean }>(
+      `/portal/contests/attempts/${attemptId}/answer`,
+      { method: "POST", body: { questionId, selectedOptionId, timeSpentSeconds } }
+    )
+  },
+
+  finishSection(attemptId: string) {
+    return request<SectionResult>(`/portal/contests/attempts/${attemptId}/finish`, { method: "POST" })
+  },
+}
+
 // ---------- Admin (dashboard) ----------
 
 export const adminApi = {
@@ -1382,6 +1474,27 @@ export const adminApi = {
       method: "POST",
       body: payload,
     })
+  },
+
+  /**
+   * Same dry run for a PDF. The bytes go up raw and the server extracts the
+   * text, returning it as `extractedText` so the client can stage that instead
+   * of the binary — one parser, on the server, for every upload format.
+   */
+  async previewSectionImportPdf(kind: ContestSectionKind, file: File) {
+    const res = await fetch(`${API_BASE}/dashboard/contests/sections/${kind}/questions/preview`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/pdf",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: await file.arrayBuffer(),
+    })
+    const payload = await res.json().catch(() => null)
+    if (!res.ok) {
+      throw new ApiError(res.status, payload?.message || `Request failed with status ${res.status}`)
+    }
+    return (payload?.data ?? payload) as BulkQuestionPreview & { extractedText?: string }
   },
 
   /** The shared MCQ bank, used to pick existing questions into a section. */

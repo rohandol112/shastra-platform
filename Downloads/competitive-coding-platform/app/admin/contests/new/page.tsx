@@ -274,8 +274,9 @@ function CreateContestPage() {
         }
 
         for (const upload of state.uploads) {
+          // Text and CSV both go over as `csv`; only JSON needs parsing here.
           const payload =
-            upload.format === "csv" ? { csv: upload.raw } : { questions: JSON.parse(upload.raw) }
+            upload.format === "json" ? { questions: JSON.parse(upload.raw) } : { csv: upload.raw }
           await adminApi.importSectionQuestions(contest.id, kind, payload as never, { append: true })
         }
       }
