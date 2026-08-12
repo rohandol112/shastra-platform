@@ -279,6 +279,7 @@ function CreateContestPage() {
                 marks: q.marks,
                 negativeMarks: q.negativeMarks,
                 explanation: q.explanation || undefined,
+                topic: q.topic || undefined,
                 imageMediaId: q.imageMediaId ?? null,
                 options: q.options.map((o) => ({
                   optionText: o.optionText,

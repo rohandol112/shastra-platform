@@ -1130,6 +1130,98 @@ export const examApi = {
   },
 }
 
+// ---------- Contest result analysis ----------
+
+export interface TopicStat {
+  topic: string
+  questionCount: number
+  /** Students who were actually shown these questions (per-student draws). */
+  servedTo: number
+  answered: number
+  correct: number
+  wrong: number
+  unanswered: number
+  accuracy: number
+}
+
+export interface QuestionStat {
+  questionId: string
+  topic: string
+  title: string
+  questionText: string
+  category: string
+  difficulty: Difficulty
+  marks: number
+  servedTo: number
+  answered: number
+  correct: number
+  wrong: number
+  unanswered: number
+  accuracy: number
+  options: { optionKey: string; optionText: string; isCorrect: boolean; chosenBy: number }[]
+}
+
+export interface ProblemStat {
+  problemId: string
+  title: string
+  slug: string
+  difficulty: Difficulty
+  topic: string
+  points: number
+  attemptedBy: number
+  solvedBy: number
+  totalSubmissions: number
+  solveRate: number
+  avgSubmissionsPerSolver: number
+}
+
+export interface SectionAnalysis {
+  sectionId: string
+  kind: ContestSectionKind
+  title: string
+  totalMarks: number
+  studentsEntered: number
+  studentsFinished: number
+  completionRate: number
+  avgScore: number
+  maxScore: number
+  minScore: number
+  topics: TopicStat[]
+  questions: QuestionStat[]
+  problems: ProblemStat[]
+}
+
+export interface ContestAnalysis {
+  contest: { id: string; title: string; slug: string; status: ContestStatus }
+  sections: SectionAnalysis[]
+  weakestTopics: (TopicStat & { section: ContestSectionKind })[]
+}
+
+export interface StudentResultRow {
+  rank: number
+  userId: string
+  uid: string
+  name: string
+  email: string | null
+  codingScore: number
+  mcqScore: number
+  totalScore: number
+  isDisqualified: boolean
+  sections: {
+    kind: ContestSectionKind
+    title: string
+    score: number
+    status: string
+    correct: number
+    wrong: number
+    unanswered: number
+    totalQuestions: number
+    accuracy: number
+  }[]
+  topics: { section: string; topic: string; answered: number; correct: number; marks: number; accuracy: number }[]
+  problems: { problemId: string; title: string; topic: string; solved: boolean; attempts: number; points: number }[]
+}
+
 // ---------- Admin (dashboard) ----------
 
 export const adminApi = {
@@ -1516,6 +1608,41 @@ export const adminApi = {
   /** The shared MCQ bank, used to pick existing questions into a section. */
   aptitudeQuestionBank() {
     return request<AptitudeBankQuestion[]>("/dashboard/aptitude/questions")
+  },
+
+  // Result analysis
+
+  /** Section -> topic -> question review for the whole cohort. */
+  contestAnalysis(contestIdOrSlug: string) {
+    return request<ContestAnalysis>(`/dashboard/contests/${contestIdOrSlug}/analysis`)
+  },
+
+  /** Per-student marks split by section and topic. */
+  contestStudentBreakdown(contestIdOrSlug: string) {
+    return request<{ contest: unknown; students: StudentResultRow[] }>(
+      `/dashboard/contests/${contestIdOrSlug}/analysis/students`
+    )
+  },
+
+  /**
+   * Downloads the results CSV. Built server-side so the columns match the
+   * sections and topics the contest actually has.
+   */
+  async downloadResultsCsv(contestIdOrSlug: string, filename?: string) {
+    const res = await fetch(`${API_BASE}/dashboard/contests/${contestIdOrSlug}/results.csv`, {
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    })
+    if (!res.ok) throw new ApiError(res.status, `Export failed with status ${res.status}`)
+
+    const blob = await res.blob()
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = filename || `${contestIdOrSlug}-results.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    window.URL.revokeObjectURL(url)
   },
 
   updateContestStatus(contestId: string, status: ContestStatus) {

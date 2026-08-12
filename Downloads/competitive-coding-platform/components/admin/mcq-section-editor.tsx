@@ -33,6 +33,8 @@ export interface WrittenQuestion {
   marks: number
   negativeMarks: number
   explanation: string
+  /** Sub-section used to group results: SQL, DSA, OS, Quant... */
+  topic: string
   /** Diagram for the question stem, uploaded via /api/media. */
   imageMediaId?: string | null
   options: { optionText: string; isCorrect: boolean; imageMediaId?: string | null }[]
@@ -142,6 +144,7 @@ export function McqSectionEditor({
     marks: 10,
     negativeMarks: 0,
     explanation: "",
+    topic: "",
     imageMediaId: null,
     options: blankOptions(),
   })
@@ -200,6 +203,9 @@ export function McqSectionEditor({
       marks: draft.marks,
       negativeMarks: draft.negativeMarks,
       explanation: "",
+      // Topic is intentionally sticky: an admin typing twenty SQL questions
+      // should not have to retype the topic each time.
+      topic: draft.topic,
       imageMediaId: null,
       options: blankOptions(),
     })
@@ -495,6 +501,28 @@ export function McqSectionEditor({
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-foreground">Topic (optional)</Label>
+            <Input
+              value={draft.topic}
+              onChange={(e) => setDraft({ ...draft, topic: e.target.value })}
+              placeholder={kind === "TECHNICAL" ? "SQL, DSA, OS, Networks..." : "Quant, Logical, Verbal..."}
+              className="border-input bg-background text-foreground"
+              list="mcq-topic-suggestions"
+            />
+            {/* Suggests topics already used in this section, so the same bucket
+                is not split by a typo ("SQL" vs "Sql") in the report. */}
+            <datalist id="mcq-topic-suggestions">
+              {[...new Set(state.written.map((w) => w.topic).filter(Boolean))].map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+            <p className="text-xs text-muted-foreground">
+              Groups the results. Questions sharing a topic are reported together, so you can see how the
+              cohort did on {kind === "TECHNICAL" ? "SQL versus OS" : "Quant versus Verbal"}.
+            </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-4">

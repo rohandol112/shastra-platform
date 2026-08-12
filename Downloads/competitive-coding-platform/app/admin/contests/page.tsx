@@ -32,6 +32,7 @@ import {
   Loader2,
   FileSpreadsheet,
   Pencil,
+  BarChart3,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { adminApi, ApiError, type ContestListItem, type ContestStatus } from "@/lib/api"
@@ -284,6 +285,12 @@ function ContestRow({
                 <Link href={`/admin/contests/${contest.id}/edit`}>
                   <Pencil className="mr-2 h-4 w-4" />
                   Edit Contest
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href={`/admin/contests/${contest.id}/analysis`}>
+                  <BarChart3 className="mr-2 h-4 w-4" />
+                  Results &amp; Analysis
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
