@@ -62,6 +62,11 @@ export const useAuthStore = create<AuthState>()(
       logout() {
         setAuthToken(null)
         set({ token: null, user: null })
+        // Drafts live in localStorage, which is per browser rather than per
+        // account. On a shared lab machine the next student would otherwise
+        // inherit the previous one's code. Imported lazily to keep the auth
+        // store free of a workspace dependency at module load.
+        void import("./workspace-store").then((m) => m.useWorkspaceStore.getState().clearDrafts())
       },
 
       async refreshProfile() {

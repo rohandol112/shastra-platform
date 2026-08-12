@@ -22,13 +22,13 @@ import { MiniLeaderboard } from "@/components/contest/mini-leaderboard"
 import { ProblemPanel } from "@/components/workspace/problem-panel"
 import { CodeEditor } from "@/components/workspace/code-editor"
 import { ResultDrawer } from "@/components/workspace/result-drawer"
-import { ArrowLeft, Check, Trophy, Clock, Loader2 } from "lucide-react"
+import { ArrowLeft, Check, Trophy, Clock, Loader2, LayoutGrid } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useContestStore } from "@/lib/stores/contest-store"
 import { useWorkspaceStore } from "@/lib/stores/workspace-store"
 import { useAuthStore } from "@/lib/stores/auth-store"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { problemsApi, submissionsApi, type ProblemDetail, type SubmissionSummary } from "@/lib/api"
+import { problemsApi, submissionsApi, examApi, type ProblemDetail, type SubmissionSummary } from "@/lib/api"
 
 export default function ContestArena() {
   const params = useParams()
@@ -55,6 +55,7 @@ export default function ContestArena() {
     runSamples,
     submitCode,
     closeResult,
+    setScope,
   } = useWorkspaceStore()
 
   const [activeSlug, setActiveSlug] = useState<string | null>(null)
@@ -67,6 +68,24 @@ export default function ContestArena() {
 
   const drafts = useWorkspaceStore((s) => s.drafts)
   void drafts
+
+  // Namespace drafts to this student AND this contest. Without the contest in
+  // the key, a problem solved in the playground reopens here pre-filled with
+  // that solution; without the user, two students on one lab machine share it.
+  useEffect(() => {
+    setScope(user?.id, contest?.id ?? slug)
+  }, [setScope, user?.id, contest?.id, slug])
+
+  // Only offer the Sections link when there is somewhere else to go.
+  const [hasOtherSections, setHasOtherSections] = useState(false)
+  useEffect(() => {
+    if (!token) return
+    examApi
+      .paper(slug)
+      .then((p) => setHasOtherSections(p.sections.length > 1))
+      // A contest without sections is the ordinary coding-only case.
+      .catch(() => setHasOtherSections(false))
+  }, [slug, token])
 
   // Load contest
   useEffect(() => {
@@ -330,6 +349,26 @@ export default function ContestArena() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+
+          {/*
+            Leaving via Exit finishes the WHOLE contest, so without this a
+            student who has finished the coding section cannot move to the
+            aptitude or technical section without ending everything. Switching
+            is always allowed — a section's own timer keeps running, but it
+            never traps the student in the section.
+          */}
+          {hasOtherSections && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => router.push(`/contests/${slug}/sections`)}
+            >
+              <LayoutGrid className="mr-2 h-4 w-4" />
+              <span className="hidden sm:inline">Sections</span>
+            </Button>
+          )}
+
           <div className="h-5 w-px bg-border/50" />
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-warning" />

@@ -32,6 +32,7 @@ function ProblemWorkspace() {
 
   const { detail: problem, detailLoading, detailError, fetchProblem } = useProblemStore()
   const token = useAuthStore((s) => s.token)
+  const user = useAuthStore((s) => s.user)
   const hydrated = useAuthStore((s) => s.hydrated)
 
   const {
@@ -48,6 +49,7 @@ function ProblemWorkspace() {
     runSamples,
     submitCode,
     closeResult,
+    setScope,
   } = useWorkspaceStore()
 
   const [splitPosition, setSplitPosition] = useState(45)
@@ -55,6 +57,12 @@ function ProblemWorkspace() {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [mySubmissions, setMySubmissions] = useState<SubmissionSummary[]>([])
   const [submissionsLoading, setSubmissionsLoading] = useState(false)
+
+  // Practice scope: per user, no contest. Keeps playground drafts out of any
+  // contest editor, and off other accounts on a shared machine.
+  useEffect(() => {
+    setScope(user?.id, null)
+  }, [setScope, user?.id])
 
   // subscribing to drafts keeps `getCode` output fresh across edits
   const drafts = useWorkspaceStore((s) => s.drafts)

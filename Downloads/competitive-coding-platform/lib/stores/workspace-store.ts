@@ -66,8 +66,14 @@ export type WorkspaceResult = {
 }
 
 interface WorkspaceState {
-  /** Persisted code drafts keyed by `${problemSlug}:${language}` */
+  /** Persisted code drafts keyed by `${scope}:${problemSlug}:${language}` */
   drafts: Record<string, string>
+  /**
+   * Who is editing and where. Drafts are namespaced by it, so practice work
+   * never appears inside a contest and one student never sees another's code on
+   * a shared lab machine. Not persisted — each page sets it on mount.
+   */
+  scope: string
   language: string
 
   isRunning: boolean
@@ -76,6 +82,10 @@ interface WorkspaceState {
   resultOpen: boolean
 
   setLanguage: (language: string) => void
+  /** Namespaces drafts. Call on mount: practice passes no contestId. */
+  setScope: (userId: string | null | undefined, contestId?: string | null) => void
+  /** Wipes every stored draft. Used on logout so a shared machine is clean. */
+  clearDrafts: () => void
   getCode: (problemSlug: string) => string
   setCode: (problemSlug: string, code: string) => void
   resetCode: (problemSlug: string) => void
@@ -86,8 +96,97 @@ interface WorkspaceState {
   closeResult: () => void
 }
 
-function draftKey(slug: string, language: string) {
-  return `${slug}:${language}`
+/**
+ * Drafts are namespaced by who is editing and where.
+ *
+ * Keying on the slug alone meant a practice attempt and a contest attempt at
+ * the same problem shared one draft, so a student who had solved it in the
+ * playground was handed their solution back inside the exam. It also meant two
+ * students on the same lab machine shared drafts, since localStorage is per
+ * browser, not per account.
+ */
+function draftKey(scope: string, slug: string, language: string) {
+  return `${scope}:${slug}:${language}`
+}
+
+export function makeScope(userId: string | null | undefined, contestId?: string | null): string {
+  return `${userId || "anon"}:${contestId || "practice"}`
+}
+
+/** Practice drafts are the only ones allowed to outlive the browser session. */
+function isPracticeKey(key: string): boolean {
+  return key.split(":")[1] === "practice"
+}
+
+/**
+ * Practice drafts go to localStorage; contest drafts go to sessionStorage.
+ *
+ * A contest must never hand a student code they wrote somewhere else, so
+ * nothing from a contest is allowed to persist across sessions. sessionStorage
+ * rather than no storage at all is deliberate: it dies with the tab, so no
+ * solution survives into a later sitting or to the next student on a shared
+ * machine, but an accidental refresh mid-exam does not wipe the work in
+ * progress — losing a student's answer to a stray F5 is the worse failure.
+ */
+const splitStorage = {
+  getItem: (name: string): string | null => {
+    if (typeof window === "undefined") return null
+    const readDrafts = (raw: string | null): Record<string, string> => {
+      try {
+        return JSON.parse(raw || "")?.state?.drafts ?? {}
+      } catch {
+        return {}
+      }
+    }
+    const localRaw = window.localStorage.getItem(name)
+    if (!localRaw) return null
+
+    let parsed: any
+    try {
+      parsed = JSON.parse(localRaw)
+    } catch {
+      return null
+    }
+    parsed.state = parsed.state ?? {}
+    parsed.state.drafts = {
+      ...readDrafts(localRaw),
+      ...readDrafts(window.sessionStorage.getItem(name)),
+    }
+    return JSON.stringify(parsed)
+  },
+
+  setItem: (name: string, value: string): void => {
+    if (typeof window === "undefined") return
+    let parsed: any
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      return
+    }
+    const drafts: Record<string, string> = parsed?.state?.drafts ?? {}
+
+    const practice: Record<string, string> = {}
+    const contest: Record<string, string> = {}
+    for (const [k, v] of Object.entries(drafts)) {
+      if (isPracticeKey(k)) practice[k] = v
+      else contest[k] = v
+    }
+
+    window.localStorage.setItem(
+      name,
+      JSON.stringify({ ...parsed, state: { ...parsed.state, drafts: practice } })
+    )
+    window.sessionStorage.setItem(
+      name,
+      JSON.stringify({ ...parsed, state: { ...parsed.state, drafts: contest } })
+    )
+  },
+
+  removeItem: (name: string): void => {
+    if (typeof window === "undefined") return
+    window.localStorage.removeItem(name)
+    window.sessionStorage.removeItem(name)
+  },
 }
 
 function templateFor(language: string): string {
@@ -105,6 +204,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
   persist(
     (set, get) => ({
       drafts: {},
+      scope: makeScope(null, null),
       language: "python",
 
       isRunning: false,
@@ -116,22 +216,31 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set({ language })
       },
 
+      setScope(userId, contestId) {
+        const next = makeScope(userId, contestId)
+        if (get().scope !== next) set({ scope: next })
+      },
+
+      clearDrafts() {
+        set({ drafts: {} })
+      },
+
       getCode(problemSlug) {
-        const { drafts, language } = get()
-        return drafts[draftKey(problemSlug, language)] ?? templateFor(language)
+        const { drafts, language, scope } = get()
+        return drafts[draftKey(scope, problemSlug, language)] ?? templateFor(language)
       },
 
       setCode(problemSlug, code) {
-        const { language } = get()
+        const { language, scope } = get()
         set((state) => ({
-          drafts: { ...state.drafts, [draftKey(problemSlug, language)]: code },
+          drafts: { ...state.drafts, [draftKey(scope, problemSlug, language)]: code },
         }))
       },
 
       resetCode(problemSlug) {
-        const { language } = get()
+        const { language, scope } = get()
         set((state) => ({
-          drafts: { ...state.drafts, [draftKey(problemSlug, language)]: templateFor(language) },
+          drafts: { ...state.drafts, [draftKey(scope, problemSlug, language)]: templateFor(language) },
         }))
       },
 
@@ -256,8 +365,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     }),
     {
       name: "shastra-workspace",
-      storage: createJSONStorage(() => localStorage),
+      // Practice -> localStorage, contest -> sessionStorage. See splitStorage.
+      storage: createJSONStorage(() => splitStorage),
+      // `scope` is deliberately not persisted: it is set per page from the
+      // logged-in user, so it must never be restored from a previous session.
       partialize: (state) => ({ drafts: state.drafts, language: state.language }),
+      // v1 drafts were keyed by slug alone, so they are not attributable to any
+      // user or contest. Dropping them once on upgrade is the only safe move —
+      // keeping them would leave exactly the leak this change closes.
+      version: 2,
+      migrate: (persisted: any, version) => {
+        if (version < 2) return { drafts: {}, language: persisted?.language ?? "python" }
+        return persisted
+      },
     }
   )
 )
