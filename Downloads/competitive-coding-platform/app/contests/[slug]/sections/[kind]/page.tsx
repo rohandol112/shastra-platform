@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { AuthGuard } from "@/components/admin-guard"
+import { ProtectedImage } from "@/components/media/protected-image"
 import { Clock, Loader2, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -251,6 +252,13 @@ function ExamPage({ slug, kind }: { slug: string; kind: ContestSectionKind }) {
           <CardTitle className="pt-2 text-base font-medium leading-relaxed text-foreground">
             {question.questionText}
           </CardTitle>
+          {question.imageMediaId && (
+            <ProtectedImage
+              mediaId={question.imageMediaId}
+              alt="Question diagram"
+              className="mt-3 max-h-72 w-auto max-w-full rounded-md border border-border"
+            />
+          )}
         </CardHeader>
 
         <CardContent className="space-y-2">
@@ -275,7 +283,19 @@ function ExamPage({ slug, kind }: { slug: string; kind: ContestSectionKind }) {
                 >
                   {opt.optionKey}
                 </span>
-                <span className="text-sm text-foreground">{opt.optionText}</span>
+                <span className="min-w-0 flex-1">
+                  {opt.optionText && <span className="block text-sm text-foreground">{opt.optionText}</span>}
+                  {opt.imageMediaId && (
+                    <ProtectedImage
+                      mediaId={opt.imageMediaId}
+                      alt={`Option ${opt.optionKey}`}
+                      className={cn(
+                        "max-h-40 w-auto max-w-full rounded border border-border",
+                        opt.optionText && "mt-2",
+                      )}
+                    />
+                  )}
+                </span>
               </button>
             )
           })}

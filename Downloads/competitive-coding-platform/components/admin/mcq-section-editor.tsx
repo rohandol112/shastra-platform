@@ -10,7 +10,9 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DifficultyBadge } from "@/components/ui/difficulty-badge"
-import { Loader2, Plus, Search, Upload, X, FileCheck2, AlertTriangle } from "lucide-react"
+import { Loader2, Plus, Search, Upload, X, FileCheck2, AlertTriangle, ImageIcon } from "lucide-react"
+import { ImageUploader } from "@/components/media/image-uploader"
+import { ProtectedImage } from "@/components/media/protected-image"
 import {
   adminApi,
   ApiError,
@@ -31,7 +33,9 @@ export interface WrittenQuestion {
   marks: number
   negativeMarks: number
   explanation: string
-  options: { optionText: string; isCorrect: boolean }[]
+  /** Diagram for the question stem, uploaded via /api/media. */
+  imageMediaId?: string | null
+  options: { optionText: string; isCorrect: boolean; imageMediaId?: string | null }[]
 }
 
 /** A question chosen from the existing bank. */
@@ -57,7 +61,14 @@ export interface PendingUpload {
   label: string
   format: "csv" | "json" | "text"
   raw: string
+  /** How many valid questions the file contains. */
   validCount: number
+  /**
+   * Draw this many at random from the file instead of using all of it, so one
+   * bank can feed several contests without every paper being identical.
+   * undefined = import everything.
+   */
+  limit?: number
   errors: BulkRowError[]
 }
 
@@ -73,7 +84,8 @@ export function countMcqQuestions(state: McqSectionState): number {
   return (
     state.picked.length +
     state.written.length +
-    state.uploads.reduce((sum, u) => sum + u.validCount, 0)
+    // A limited upload contributes only the number that will actually be drawn.
+    state.uploads.reduce((sum, u) => sum + Math.min(u.limit ?? u.validCount, u.validCount), 0)
   )
 }
 
@@ -100,10 +112,10 @@ D) Array
 ANSWER: C`
 
 const blankOptions = () => [
-  { optionText: "", isCorrect: true },
-  { optionText: "", isCorrect: false },
-  { optionText: "", isCorrect: false },
-  { optionText: "", isCorrect: false },
+  { optionText: "", isCorrect: true, imageMediaId: null as string | null },
+  { optionText: "", isCorrect: false, imageMediaId: null as string | null },
+  { optionText: "", isCorrect: false, imageMediaId: null as string | null },
+  { optionText: "", isCorrect: false, imageMediaId: null as string | null },
 ]
 
 export function McqSectionEditor({
@@ -130,6 +142,7 @@ export function McqSectionEditor({
     marks: 10,
     negativeMarks: 0,
     explanation: "",
+    imageMediaId: null,
     options: blankOptions(),
   })
 
@@ -156,10 +169,14 @@ export function McqSectionEditor({
   )
 
   const addWritten = () => {
-    if (!draft.questionText.trim()) return toast.error("Question text is required")
-    const filled = draft.options.filter((o) => o.optionText.trim())
+    // A diagram-only question is valid ("identify this circuit"), so text is
+    // only required when there is no image to carry the question.
+    if (!draft.questionText.trim() && !draft.imageMediaId) {
+      return toast.error("Add question text or an image")
+    }
+    const filled = draft.options.filter((o) => o.optionText.trim() || o.imageMediaId)
     if (filled.length < 2) return toast.error("Give at least 2 options")
-    if (!draft.options.some((o) => o.isCorrect && o.optionText.trim())) {
+    if (!filled.some((o) => o.isCorrect)) {
       return toast.error("Mark one option as correct")
     }
 
@@ -170,7 +187,7 @@ export function McqSectionEditor({
         {
           ...draft,
           key: `w-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          title: draft.title.trim() || draft.questionText.trim().slice(0, 80),
+          title: draft.title.trim() || draft.questionText.trim().slice(0, 80) || "Image question",
           options: filled,
         },
       ],
@@ -183,6 +200,7 @@ export function McqSectionEditor({
       marks: draft.marks,
       negativeMarks: draft.negativeMarks,
       explanation: "",
+      imageMediaId: null,
       options: blankOptions(),
     })
     toast.success("Question added")
@@ -349,9 +367,34 @@ export function McqSectionEditor({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{u.label}</p>
                 <p className="text-xs text-muted-foreground">
-                  {u.validCount} question{u.validCount === 1 ? "" : "s"} · {u.format.toUpperCase()}
+                  {u.limit != null && u.limit < u.validCount
+                    ? `${u.limit} drawn at random from ${u.validCount}`
+                    : `${u.validCount} question${u.validCount === 1 ? "" : "s"}`}
+                  {" · "}
+                  {u.format.toUpperCase()}
                   {u.errors.length > 0 && ` · ${u.errors.length} row(s) skipped`}
                 </p>
+
+                <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  Use
+                  <Input
+                    type="number"
+                    min={1}
+                    max={u.validCount}
+                    placeholder={String(u.validCount)}
+                    value={u.limit ?? ""}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim()
+                      const next = raw === "" ? undefined : Math.max(1, Math.min(u.validCount, Number(raw)))
+                      onChange({
+                        ...state,
+                        uploads: state.uploads.map((x) => (x.id === u.id ? { ...x, limit: next } : x)),
+                      })
+                    }}
+                    className="h-7 w-20 border-input bg-background text-foreground"
+                  />
+                  of {u.validCount}, picked at random. Leave blank to use them all.
+                </label>
                 {u.errors.length > 0 && (
                   <ul className="mt-1 space-y-0.5">
                     {u.errors.slice(0, 3).map((e) => (
@@ -394,43 +437,62 @@ export function McqSectionEditor({
               rows={3}
               className="border-input bg-background text-foreground"
             />
+            <QuestionImageField
+              label="Diagram for this question (optional)"
+              mediaId={draft.imageMediaId ?? null}
+              onChange={(mediaId) => setDraft({ ...draft, imageMediaId: mediaId })}
+            />
           </div>
 
           <div className="space-y-2">
             <Label className="text-foreground">Options — click the circle to mark the correct one</Label>
             {draft.options.map((opt, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      options: draft.options.map((o, j) => ({ ...o, isCorrect: j === i })),
-                    })
-                  }
-                  aria-label={`Mark option ${String.fromCharCode(65 + i)} correct`}
-                  className={
-                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors " +
-                    (opt.isCorrect
-                      ? "border-success bg-success/15 text-success"
-                      : "border-border text-muted-foreground hover:border-primary")
-                  }
-                >
-                  {String.fromCharCode(65 + i)}
-                </button>
-                <Input
-                  value={opt.optionText}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      options: draft.options.map((o, j) =>
-                        j === i ? { ...o, optionText: e.target.value } : o,
-                      ),
-                    })
-                  }
-                  placeholder={`Option ${String.fromCharCode(65 + i)}`}
-                  className="border-input bg-background text-foreground"
-                />
+              <div key={i} className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        options: draft.options.map((o, j) => ({ ...o, isCorrect: j === i })),
+                      })
+                    }
+                    aria-label={`Mark option ${String.fromCharCode(65 + i)} correct`}
+                    className={
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors " +
+                      (opt.isCorrect
+                        ? "border-success bg-success/15 text-success"
+                        : "border-border text-muted-foreground hover:border-primary")
+                    }
+                  >
+                    {String.fromCharCode(65 + i)}
+                  </button>
+                  <Input
+                    value={opt.optionText}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        options: draft.options.map((o, j) =>
+                          j === i ? { ...o, optionText: e.target.value } : o,
+                        ),
+                      })
+                    }
+                    placeholder={`Option ${String.fromCharCode(65 + i)}`}
+                    className="border-input bg-background text-foreground"
+                  />
+                </div>
+                <div className="pl-9">
+                  <QuestionImageField
+                    label={`Image for option ${String.fromCharCode(65 + i)}`}
+                    mediaId={opt.imageMediaId ?? null}
+                    onChange={(mediaId) =>
+                      setDraft({
+                        ...draft,
+                        options: draft.options.map((o, j) => (j === i ? { ...o, imageMediaId: mediaId } : o)),
+                      })
+                    }
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -632,6 +694,51 @@ export function McqSectionEditor({
           )}
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+/**
+ * Upload-or-clear for one diagram.
+ *
+ * Uploads happen immediately (the API validates format and the 200 KB cap and
+ * returns a media id), so what is held here is only the id. Nothing is stored
+ * against the question until the contest is saved — an image attached to a
+ * question the admin then abandons simply stays unreferenced.
+ */
+function QuestionImageField({
+  label,
+  mediaId,
+  onChange,
+}: {
+  label: string
+  mediaId: string | null
+  onChange: (mediaId: string | null) => void
+}) {
+  if (mediaId) {
+    return (
+      <div className="flex items-center gap-2 rounded-md border border-border bg-background p-2">
+        <ProtectedImage mediaId={mediaId} alt={label} className="h-14 w-14 rounded object-cover" />
+        <span className="flex-1 truncate text-xs text-muted-foreground">Image attached</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 text-destructive"
+          aria-label={`Remove ${label}`}
+          onClick={() => onChange(null)}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <ImageIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <ImageUploader purpose="problem_image" onUploadSuccess={(id) => onChange(id)} />
     </div>
   )
 }

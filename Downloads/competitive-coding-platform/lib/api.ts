@@ -949,6 +949,14 @@ export interface ContestSectionConfig {
   /** null = bounded only by the contest clock. */
   durationMinutes?: number | null
   enabled?: boolean
+  /**
+   * How many of the section's questions each student sits. null = all of them.
+   * Set it below the pool size and every student gets their own random draw,
+   * frozen when they open the section so a refresh shows the same paper.
+   */
+  questionsToServe?: number | null
+  /** Shuffle question order per student. A partial draw is always shuffled. */
+  shuffleQuestions?: boolean
 }
 
 export interface McqOption {
@@ -1460,11 +1468,19 @@ export const adminApi = {
     contestId: string,
     kind: ContestSectionKind,
     payload: { csv: string } | { questions: unknown[] },
-    opts: { append?: boolean } = {}
+    opts: { append?: boolean; limit?: number } = {}
   ) {
     return request<BulkQuestionImportResult>(
       `/dashboard/contests/${contestId}/sections/${kind}/questions/import`,
-      { method: "POST", body: payload, query: { append: opts.append ? "true" : undefined } }
+      {
+        method: "POST",
+        body: payload,
+        query: {
+          append: opts.append ? "true" : undefined,
+          // Draws this many at random from the upload instead of taking all of it.
+          limit: opts.limit && opts.limit > 0 ? opts.limit : undefined,
+        },
+      }
     )
   },
 

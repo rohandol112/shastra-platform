@@ -100,6 +100,16 @@ function CreateContestPage() {
     TECHNICAL: "",
   })
 
+  /**
+   * How many questions each student sits. Blank = all of them. Set it below the
+   * section's total and every student gets their own random draw.
+   */
+  const [perStudent, setPerStudent] = useState<Record<ContestSectionKind, string>>({
+    CODING: "",
+    APTITUDE: "",
+    TECHNICAL: "",
+  })
+
   // Step 2: content
   const [allProblems, setAllProblems] = useState<AdminProblem[]>([])
   const [problemsLoading, setProblemsLoading] = useState(true)
@@ -228,6 +238,9 @@ function CreateContestPage() {
         orderIndex: i,
         durationMinutes: durations[kind].trim() ? Number(durations[kind]) : null,
         enabled: true,
+        questionsToServe:
+          kind !== "CODING" && perStudent[kind].trim() ? Number(perStudent[kind]) : null,
+        shuffleQuestions: true,
       }))
       await adminApi.configureContestSections(contest.id, sections)
 
@@ -266,7 +279,12 @@ function CreateContestPage() {
                 marks: q.marks,
                 negativeMarks: q.negativeMarks,
                 explanation: q.explanation || undefined,
-                options: q.options,
+                imageMediaId: q.imageMediaId ?? null,
+                options: q.options.map((o) => ({
+                  optionText: o.optionText,
+                  isCorrect: o.isCorrect,
+                  imageMediaId: o.imageMediaId ?? null,
+                })),
               })),
             },
             { append: true },
@@ -277,7 +295,12 @@ function CreateContestPage() {
           // Text and CSV both go over as `csv`; only JSON needs parsing here.
           const payload =
             upload.format === "json" ? { questions: JSON.parse(upload.raw) } : { csv: upload.raw }
-          await adminApi.importSectionQuestions(contest.id, kind, payload as never, { append: true })
+          await adminApi.importSectionQuestions(contest.id, kind, payload as never, {
+            append: true,
+            // The server does the drawing, so the selection is not something the
+            // browser can influence.
+            limit: upload.limit,
+          })
         }
       }
 
@@ -476,18 +499,35 @@ function CreateContestPage() {
                         </div>
 
                         {enabled[kind] && (
-                          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                            Time limit
-                            <Input
-                              type="number"
-                              min={1}
-                              placeholder="whole contest"
-                              value={durations[kind]}
-                              onChange={(e) => setDurations({ ...durations, [kind]: e.target.value })}
-                              className="h-8 w-32 border-input bg-card text-foreground"
-                            />
-                            min
-                          </label>
+                          <div className="flex flex-wrap items-center gap-4">
+                            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                              Time limit
+                              <Input
+                                type="number"
+                                min={1}
+                                placeholder="whole contest"
+                                value={durations[kind]}
+                                onChange={(e) => setDurations({ ...durations, [kind]: e.target.value })}
+                                className="h-8 w-32 border-input bg-card text-foreground"
+                              />
+                              min
+                            </label>
+
+                            {kind !== "CODING" && (
+                              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                                Per student
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  placeholder="all"
+                                  value={perStudent[kind]}
+                                  onChange={(e) => setPerStudent({ ...perStudent, [kind]: e.target.value })}
+                                  className="h-8 w-24 border-input bg-card text-foreground"
+                                />
+                                questions
+                              </label>
+                            )}
+                          </div>
                         )}
 
                         <Switch
@@ -499,7 +539,9 @@ function CreateContestPage() {
                     )
                   })}
                   <p className="text-xs text-muted-foreground">
-                    Leave a time limit blank to let that section run for the whole contest window.
+                    Leave a time limit blank to let that section run for the whole contest window. Leave
+                    &quot;per student&quot; blank to give everyone every question — set it lower than the
+                    section total and each student sits their own random draw, in their own order.
                   </p>
                 </CardContent>
               </Card>
