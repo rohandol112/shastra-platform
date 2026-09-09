@@ -48,6 +48,48 @@ export const LANGUAGES = [
     template:
       "package main\n\nimport (\n\t\"bufio\"\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\treader := bufio.NewReader(os.Stdin)\n\t_ = reader\n\t_ = fmt.Sprint\n\t// Write your code here\n}",
   },
+  {
+    value: "typescript",
+    label: "TypeScript",
+    template:
+      "// Read input from stdin, print the answer to stdout\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n// Write your code here\n",
+  },
+  {
+    value: "rust",
+    label: "Rust",
+    template:
+      "use std::io::{self, Read};\n\nfn main() {\n    let mut input = String::new();\n    io::stdin().read_to_string(&mut input).unwrap();\n    // Write your code here\n}\n",
+  },
+  {
+    value: "csharp",
+    label: "C#",
+    template:
+      "using System;\n\npublic class Program {\n    public static void Main() {\n        // Read input and write your solution here\n    }\n}\n",
+  },
+  {
+    value: "kotlin",
+    label: "Kotlin",
+    template:
+      "import java.io.BufferedReader\nimport java.io.InputStreamReader\n\nfun main() {\n    val input = BufferedReader(InputStreamReader(System.`in`))\n    // Write your code here\n}\n",
+  },
+  {
+    value: "swift",
+    label: "Swift",
+    template:
+      "import Foundation\n\nlet data = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? \"\"\n// Write your code here\n",
+  },
+  {
+    value: "ruby",
+    label: "Ruby",
+    template:
+      "# Read input from stdin, print the answer to stdout\ndata = STDIN.read.split\n# Write your code here\n",
+  },
+  {
+    value: "php",
+    label: "PHP",
+    template:
+      "<?php\n$input = trim(stream_get_contents(STDIN));\n// Write your code here\n",
+  },
 ] as const
 
 export type WorkspaceResult = {
@@ -82,7 +124,12 @@ interface WorkspaceState {
 
   runCode: (problemSlug: string, stdin: string) => Promise<void>
   runSamples: (problemSlug: string, problemId: string) => Promise<void>
-  submitCode: (problemSlug: string, problemId: string, contestId?: string | null) => Promise<SubmissionDetail | null>
+  submitCode: (
+    problemSlug: string,
+    problemId: string,
+    contestId?: string | null,
+    attemptId?: string | null
+  ) => Promise<SubmissionDetail | null>
   closeResult: () => void
 }
 
@@ -203,7 +250,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         }
       },
 
-      async submitCode(problemSlug, problemId, contestId) {
+      async submitCode(problemSlug, problemId, contestId, attemptId) {
         const { language } = get()
         const code = get().getCode(problemSlug)
         set({ isSubmitting: true, resultOpen: false, result: null })
@@ -213,6 +260,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             language,
             code,
             contestId: contestId ?? undefined,
+            attemptId: attemptId ?? undefined,
           })
           const verdict = await submissionsApi.waitForVerdict(created.id)
           const { passed, total } = passedFromResults(verdict)

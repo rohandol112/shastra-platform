@@ -23,6 +23,7 @@ type Step = 1 | 2 | 3
 interface SelectedProblem extends AdminProblem {
   points: number
   bonus: number
+  questionTimeLimitMinutes: number | null
 }
 
 export default function CreateContestPageWrapper() {
@@ -47,6 +48,7 @@ function CreateContestPage() {
     startTime: "",
     endDate: "",
     endTime: "",
+    durationMinutes: "120",
     type: "PUBLIC" as ContestType,
     isPublic: true,
   })
@@ -83,14 +85,14 @@ function CreateContestPage() {
   )
 
   const addProblem = (problem: AdminProblem) => {
-    setSelectedProblems([...selectedProblems, { ...problem, points: 100, bonus: 0 }])
+    setSelectedProblems([...selectedProblems, { ...problem, points: 100, bonus: 0, questionTimeLimitMinutes: null }])
   }
 
   const removeProblem = (problemId: string) => {
     setSelectedProblems(selectedProblems.filter((p) => p.id !== problemId))
   }
 
-  const updateProblemPoints = (problemId: string, field: "points" | "bonus", value: number) => {
+  const updateProblemPoints = (problemId: string, field: "points" | "bonus" | "questionTimeLimitMinutes", value: number | null) => {
     setSelectedProblems(selectedProblems.map((p) => (p.id === problemId ? { ...p, [field]: value } : p)))
   }
 
@@ -106,6 +108,8 @@ function CreateContestPage() {
     if (!logistics.description.trim()) return "Description is required"
     if (!start || !end) return "Start and end date/time are required"
     if (end <= start) return "End time must be after start time"
+    const duration = Number(logistics.durationMinutes)
+    if (!Number.isInteger(duration) || duration < 5 || duration > 20160) return "Overall assessment time must be a whole number between 5 and 20160 minutes"
     return null
   }
 
@@ -138,8 +142,6 @@ function CreateContestPage() {
     }
 
     const { start, end } = getDates()
-    const durationMin = Math.round((end!.getTime() - start!.getTime()) / 60000)
-
     setIsSubmitting(true)
     try {
       const contest = await adminApi.createContest({
@@ -148,7 +150,7 @@ function CreateContestPage() {
         description: logistics.description,
         startTime: start!.toISOString(),
         endTime: end!.toISOString(),
-        duration: durationMin,
+        duration: Number(logistics.durationMinutes),
         type: logistics.type,
         rules: rules || undefined,
         isPublic: logistics.isPublic,
@@ -162,6 +164,7 @@ function CreateContestPage() {
             points: p.points,
             bonusPoints: p.bonus,
             orderIndex: index,
+            questionTimeLimitMinutes: p.questionTimeLimitMinutes,
           })
           added++
         } catch {
@@ -264,6 +267,19 @@ function CreateContestPage() {
                       className="border-input bg-background text-foreground"
                     />
                   </div>
+                </div>
+
+                <div className="max-w-sm space-y-2">
+                  <Label className="text-foreground">Overall assessment time (minutes)</Label>
+                  <Input
+                    type="number"
+                    min={5}
+                    max={20160}
+                    value={logistics.durationMinutes}
+                    onChange={(e) => setLogistics({ ...logistics, durationMinutes: e.target.value })}
+                    className="border-input bg-background text-foreground"
+                  />
+                  <p className="text-xs text-muted-foreground">Global candidate cap. The schedule window and section timers can still end earlier.</p>
                 </div>
 
                 <div className="space-y-2">
@@ -385,6 +401,18 @@ function CreateContestPage() {
                               className="h-8 w-20 border-input bg-card text-foreground"
                             />
                           </label>
+                          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                            Time (min)
+                            <Input
+                              type="number"
+                              min={1}
+                              max={20160}
+                              placeholder={problem.questionTimeLimitMinutes ? String(problem.questionTimeLimitMinutes) : "Default"}
+                              value={problem.questionTimeLimitMinutes ?? ""}
+                              onChange={(e) => updateProblemPoints(problem.id, "questionTimeLimitMinutes", e.target.value ? Number(e.target.value) : null)}
+                              className="h-8 w-24 border-input bg-card text-foreground"
+                            />
+                          </label>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -498,6 +526,7 @@ function CreateContestPage() {
                         : "—"
                     }
                   />
+                  <ReviewRow label="Overall time" value={`${logistics.durationMinutes || "—"} minutes`} />
                   <ReviewRow label="Type" value={logistics.type} />
                   <ReviewRow
                     label="Problems"

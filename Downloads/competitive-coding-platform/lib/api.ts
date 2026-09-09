@@ -40,6 +40,10 @@ export type Difficulty = "EASY" | "MEDIUM" | "HARD"
 export type UserRole = "USER" | "ADMIN" | "MODERATOR" | "COLLEGE_ADMIN" | "TEACHER" | "PROBLEM_SETTER"
 export type ContestStatus = "DRAFT" | "SCHEDULED" | "RUNNING" | "ENDED" | "CANCELLED"
 export type ContestType = "PUBLIC" | "PRIVATE" | "COLLEGE"
+export type ProblemType = "STANDARD" | "AI_ASSISTED" | "PROMPT_ENGINEERING"
+export type AiSubtype = "DEBUGGING" | "FEATURE_DEVELOPMENT"
+export type SectionKind = "CODING" | "APTITUDE" | "TECHNICAL" | "AI_ASSISTED_CODE" | "PROMPT_ENGINEERING"
+export type AssessmentMode = "LEGACY" | "FLEXIBLE" | "SEQUENTIAL"
 export type SubmissionStatus =
   | "QUEUED"
   | "RUNNING"
@@ -221,6 +225,12 @@ export interface ProblemDetail {
   acceptanceRate: number
   userSolved: boolean
   userAttempts: number
+  type?: ProblemType
+  aiSubtype?: AiSubtype | null
+  aiEnabled?: boolean
+  aiTokenBudget?: number | null
+  starterCode?: string | Record<string, string> | null
+  aiAllowedFullCode?: boolean
 }
 
 export interface ContestListItem {
@@ -237,6 +247,7 @@ export interface ContestListItem {
   registrationDeadline?: string | null
   participantCount: number
   problemCount: number
+  assessmentMode?: AssessmentMode
 }
 
 export interface ContestProblemItem {
@@ -249,6 +260,7 @@ export interface ContestProblemItem {
   orderIndex: number
   timeLimit: number
   memoryLimit: number
+  questionTimeLimitMinutes?: number | null
   solvedCount: number
 }
 
@@ -260,6 +272,203 @@ export interface ContestDetail extends ContestListItem {
   isFinished: boolean
   userRank: number | null
   userScore: number
+}
+
+export interface AssessmentSectionSummary {
+  id: string
+  kind: SectionKind
+  title: string
+  instructions?: string | null
+  orderIndex: number
+  durationMinutes?: number | null
+  totalMarks: number
+  questionCount: number
+  problemCount: number
+  status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "TIMED_OUT"
+  startedAt?: string | null
+  expiresAt?: string | null
+  score?: number | null
+}
+
+export interface AssessmentPaper {
+  contest: {
+    id: string
+    title: string
+    slug: string
+    status: ContestStatus
+    startTime: string
+    endTime: string
+    duration: number
+    assessmentMode: AssessmentMode
+  }
+  sections: AssessmentSectionSummary[]
+}
+
+export interface AssessmentQuestionOption {
+  id: string
+  questionId: string
+  optionKey: string
+  optionText: string
+  orderIndex: number
+  imageMediaId?: string | null
+  imageUrl?: string | null
+}
+
+export interface AssessmentQuestion {
+  questionId: string
+  title: string
+  questionText: string
+  category?: string | null
+  difficulty?: string | null
+  marks: number
+  negativeMarks: number
+  orderIndex: number
+  questionTimeLimitMinutes?: number | null
+  options: AssessmentQuestionOption[]
+  selectedOptionId?: string | null
+  imageMediaId?: string | null
+}
+
+export interface AssessmentProblem {
+  id: string
+  title: string
+  slug: string
+  difficulty: Difficulty
+  statement: string
+  constraints?: string | null
+  inputFormat?: string | null
+  outputFormat?: string | null
+  type: ProblemType
+  aiSubtype?: AiSubtype | null
+  aiEnabled?: boolean
+  aiTokenBudget?: number | null
+  starterCode?: string | Record<string, string> | null
+  aiAllowedFullCode?: boolean
+  questionTimeLimitMinutes?: number | null
+  points: number
+  bonusPoints: number
+  orderIndex: number
+  sampleTestCases: SampleTestCase[]
+  userSubmission?: {
+    id: string
+    status: string
+    score: number
+    submittedAt: string
+  } | null
+}
+
+export interface AssessmentSectionStart {
+  attemptId: string
+  section: {
+    id: string
+    kind: SectionKind
+    title: string
+    instructions?: string | null
+    durationMinutes?: number | null
+    totalMarks: number
+    aiTokenBudget?: number | null
+  }
+  status: AssessmentSectionSummary["status"]
+  startedAt: string
+  expiresAt?: string | null
+  questions?: AssessmentQuestion[]
+  problems?: AssessmentProblem[]
+}
+
+export interface AiMessage {
+  id: string
+  role: "user" | "assistant" | "system"
+  content: string
+  createdAt: string
+}
+
+export interface AiSession {
+  sessionId: string
+  tokensUsed: number
+  tokensReserved: number
+  tokenBudget: number
+  remainingTokens: number | null
+  availableTokens: number | null
+  freeTokens?: number | null
+  budgetEnforced: boolean
+  maxOutputTokens: number
+  contextTokenLimit: number
+  contextTokensUsed: number
+  activeModel?: string | null
+  messages: AiMessage[]
+}
+
+export interface AiChatDone {
+  done: true
+  provider?: string
+  model?: string
+  tokensUsed: number
+  tokensReserved: number
+  tokenBudget: number
+  remainingTokens: number | null
+  availableTokens: number | null
+  freeTokens?: number | null
+  budgetEnforced: boolean
+  maxOutputTokens: number
+  contextTokenLimit: number
+  contextTokensUsed: number
+}
+
+export interface PromptCaseResult {
+  testCaseId?: string
+  index?: number
+  status: string
+  passed?: boolean
+  score?: number
+  isHidden?: boolean
+  output?: string | null
+  actualOutput?: string | null
+  expectedOutput?: string | null
+  input?: string | null
+  feedback?: string
+  hidden?: boolean
+  timeMs?: number
+  executionTimeMs?: number
+}
+
+export interface PromptTestResult {
+  problemId: string
+  runsRemaining: number
+  passedCount: number
+  totalCount: number
+  score?: number
+  aggregateStatus: string
+  cases: PromptCaseResult[]
+}
+
+export interface PromptJobStatus {
+  jobId: string
+  submissionId: string
+  status: string
+  jobStatus: string
+  score: number | null
+  passedCount: number | null
+  totalCount: number | null
+  cases: PromptCaseResult[] | null
+  error: string | null
+  provider?: string | null
+  model?: string | null
+  configVersion?: string | null
+  createdAt?: string
+  completedAt?: string | null
+}
+
+export interface AssessmentDraft {
+  id: string
+  userId: string
+  contestId: string | null
+  sectionId: string | null
+  attemptId: string | null
+  problemId: string
+  kind: "CODE" | "PROMPT"
+  content: Record<string, unknown>
+  version: number
+  updatedAt: string
 }
 
 export interface LeaderboardUser {
@@ -438,6 +647,13 @@ export interface AdminProblem {
   slug: string
   difficulty: Difficulty
   tags?: string[]
+  type?: ProblemType
+  aiSubtype?: AiSubtype | null
+  aiEnabled?: boolean
+  aiTokenBudget?: number | null
+  aiAllowedFullCode?: boolean
+  starterCode?: string | Record<string, string> | null
+  questionTimeLimitMinutes?: number | null
   isPublic: boolean
   submissionCount?: number
   createdAt: string
@@ -453,6 +669,8 @@ export interface AdminProblemDetail extends AdminProblem {
   hints: string | null
   timeLimit: number
   memoryLimit: number
+  questionTimeLimitMinutes?: number | null
+  aiSystemPrompt?: string | null
   testCases?: AdminTestCase[]
 }
 
@@ -469,7 +687,16 @@ export interface AdminContestProblem {
   points: number
   bonusPoints: number
   orderIndex: number
-  problem: { id: string; title: string; slug: string; difficulty: Difficulty; timeLimit: number; memoryLimit: number }
+  questionTimeLimitMinutes?: number | null
+  problem: {
+    id: string
+    title: string
+    slug: string
+    difficulty: Difficulty
+    timeLimit: number
+    memoryLimit: number
+    questionTimeLimitMinutes?: number | null
+  }
 }
 
 export interface AdminContestDetail {
@@ -487,6 +714,7 @@ export interface AdminContestDetail {
   maxParticipants?: number | null
   registrationDeadline?: string | null
   isPublic: boolean
+  assessmentMode?: AssessmentMode
   problems?: AdminContestProblem[]
 }
 
@@ -497,6 +725,65 @@ export interface AdminTestCase {
   isHidden: boolean
   points: number
   orderIndex: number
+  explanation?: string | null
+  evaluatorType?: "EXACT_MATCH" | "NORMALIZED_EXACT_MATCH" | "REGEX" | "JSON" | "NUMERIC"
+  evaluatorConfig?: Record<string, unknown> | null
+}
+
+export interface AdminAssessmentSection {
+  id: string
+  contestId: string
+  kind: SectionKind
+  title: string
+  instructions?: string | null
+  orderIndex: number
+  durationMinutes?: number | null
+  isEnabled: boolean
+  questionsToServe?: number | null
+  shuffleQuestions?: boolean
+  aiTokenBudget?: number | null
+  totalMarks: number
+  problems: Array<{
+    sectionId: string
+    problemId: string
+    title: string
+    slug: string
+    difficulty: Difficulty
+    type?: ProblemType
+    aiSubtype?: AiSubtype | null
+    points: number
+    bonusPoints: number
+    orderIndex: number
+    starterCode?: string | Record<string, string> | null
+    questionTimeLimitMinutes?: number | null
+    defaultQuestionTimeLimitMinutes?: number | null
+  }>
+  questions: Array<{
+    sectionId: string
+    questionId: string
+    title: string
+    questionText: string
+    marks: number
+    negativeMarks: number
+    orderIndex: number
+    options: AssessmentQuestionOption[]
+    questionTimeLimitMinutes?: number | null
+    defaultQuestionTimeLimitMinutes?: number | null
+  }>
+}
+
+export interface AdminQuestionBankItem {
+  id: string
+  title: string
+  questionText: string
+  category?: string | null
+  difficulty?: string | null
+  points?: number
+  negativePoints?: number
+  marks?: number
+  negativeMarks?: number
+  questionTimeLimitMinutes?: number | null
+  options?: AssessmentQuestionOption[]
 }
 
 export interface GenerateTestCasesRequest {
@@ -752,6 +1039,52 @@ export const contestsApi = {
     return request<ContestDetail>(`/portal/contests/${encodeURIComponent(slug)}`)
   },
 
+  paper(contestIdOrSlug: string) {
+    return request<AssessmentPaper>(`/portal/contests/${encodeURIComponent(contestIdOrSlug)}/sections`)
+  },
+
+  startSection(contestIdOrSlug: string, kind: SectionKind) {
+    return request<AssessmentSectionStart>(
+      `/portal/contests/${encodeURIComponent(contestIdOrSlug)}/sections/${encodeURIComponent(kind)}/start`,
+      { method: "POST" }
+    )
+  },
+
+  startQuestion(attemptId: string, itemType: "MCQ" | "PROBLEM", itemId: string) {
+    return request<{
+      itemType: "MCQ" | "PROBLEM"
+      itemId: string
+      timeLimitMinutes: number | null
+      startedAt: string
+      expiresAt: string | null
+    }>(
+      `/portal/contests/attempts/${encodeURIComponent(attemptId)}/questions/${itemType.toLowerCase()}/${encodeURIComponent(itemId)}/start`,
+      { method: "POST" }
+    )
+  },
+
+  answerSection(
+    attemptId: string,
+    data: { questionId: string; selectedOptionId: string | null; timeSpentSeconds?: number }
+  ) {
+    return request<{ questionId: string; selectedOptionId: string | null; saved: boolean }>(
+      `/portal/contests/attempts/${encodeURIComponent(attemptId)}/answer`,
+      { method: "POST", body: data }
+    )
+  },
+
+  finishSection(attemptId: string) {
+    return request<{
+      attemptId: string
+      status: string
+      score: number
+      totalQuestions?: number
+      correctAnswers?: number
+      wrongAnswers?: number
+      unanswered?: number
+    }>(`/portal/contests/attempts/${encodeURIComponent(attemptId)}/finish`, { method: "POST" })
+  },
+
   register(contestId: string) {
     return request<unknown>(`/portal/contests/${contestId}/register`, { method: "POST" })
   },
@@ -781,7 +1114,7 @@ export const contestsApi = {
 // ---------- Submissions ----------
 
 export const submissionsApi = {
-  create(data: { problemId: string; language: string; code: string; contestId?: string | null }) {
+  create(data: { problemId: string; language: string; code: string; contestId?: string | null; attemptId?: string | null }) {
     return request<{ id: string; problemId: string; language: string; status: SubmissionStatus; createdAt: string }>(
       "/portal/submissions",
       { method: "POST", body: data }
@@ -884,6 +1217,149 @@ export const submissionsApi = {
       }
       await new Promise((r) => setTimeout(r, intervalMs))
     }
+  },
+}
+
+// ---------- Assessment assistants ----------
+
+export const aiApi = {
+  session(params: { problemId: string; contestId?: string | null; attemptId?: string | null }) {
+    return request<AiSession>("/portal/ai/session", { query: params })
+  },
+
+  clear(sessionId: string) {
+    return request<void>("/portal/ai/session", { method: "DELETE", body: { sessionId } })
+  },
+
+  /**
+   * Reads the backend's SSE stream without exposing provider credentials or
+   * implementation details to the browser. The callback fires as soon as a
+   * token arrives; the resolved value is emitted only after usage settlement.
+   */
+  async chat(
+    data: {
+      problemId: string
+      contestId?: string | null
+      attemptId?: string | null
+      message: string
+      currentCode?: string | null
+      requestId?: string
+    },
+    options: { onDelta?: (delta: string) => void; signal?: AbortSignal } = {}
+  ): Promise<AiChatDone> {
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" }
+    const token = getAuthToken()
+    if (token) headers.Authorization = `Bearer ${token}`
+
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}/portal/ai/chat`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(data),
+        signal: options.signal,
+      })
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err
+      throw new ApiError(0, "Cannot reach the server. Check your connection and try again.")
+    }
+
+    if (!response.ok) {
+      let payload: any = null
+      try { payload = await response.json() } catch { /* non-JSON proxy error */ }
+      throw new ApiError(response.status, payload?.message || payload?.error || `Request failed with status ${response.status}`, payload?.errors, payload?.data?.retryAfter)
+    }
+    if (!response.body) throw new ApiError(502, "The AI stream did not return a response body")
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ""
+    let done: AiChatDone | null = null
+
+    const consumeEvent = (raw: string) => {
+      let event = "message"
+      const dataLines: string[] = []
+      for (const line of raw.split(/\r?\n/)) {
+        if (line.startsWith("event:")) event = line.slice(6).trim()
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart())
+      }
+      if (!dataLines.length) return
+      let payload: any
+      try { payload = JSON.parse(dataLines.join("\n")) } catch { return }
+      if (event === "message") {
+        if (typeof payload.delta === "string") options.onDelta?.(payload.delta)
+      } else if (event === "done") {
+        done = payload as AiChatDone
+      } else if (event === "error") {
+        throw new ApiError(502, payload?.error || "AI Assistant encountered an error")
+      }
+    }
+
+    try {
+      for (;;) {
+        const chunk = await reader.read()
+        buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done })
+        let boundary = buffer.indexOf("\n\n")
+        while (boundary >= 0) {
+          const event = buffer.slice(0, boundary)
+          buffer = buffer.slice(boundary + 2)
+          consumeEvent(event)
+          boundary = buffer.indexOf("\n\n")
+        }
+        if (chunk.done) break
+      }
+      if (buffer.trim()) consumeEvent(buffer)
+    } finally {
+      reader.releaseLock()
+    }
+    if (!done) throw new ApiError(502, "The AI stream ended before usage was settled")
+    return done
+  },
+}
+
+export const promptApi = {
+  test(data: {
+    problemId: string
+    contestId?: string | null
+    sectionId?: string | null
+    attemptId?: string | null
+    promptText: string
+  }) {
+    return request<PromptTestResult>("/portal/prompt/test", { method: "POST", body: data })
+  },
+
+  submit(data: {
+    problemId: string
+    contestId?: string | null
+    sectionId?: string | null
+    attemptId?: string | null
+    promptText: string
+    requestId?: string
+  }) {
+    return request<{
+      jobId: string
+      submissionId: string
+      status: string
+      submissionStatus: string
+    }>("/portal/prompt/submit", { method: "POST", body: data })
+  },
+
+  status(jobId: string) {
+    return request<PromptJobStatus>(`/portal/prompt/jobs/${encodeURIComponent(jobId)}`)
+  },
+
+  list(params: { problemId: string; contestId?: string | null }) {
+    return request<PromptJobStatus[]>("/portal/prompt/submissions", { query: params })
+  },
+}
+
+export const assessmentApi = {
+  draft(params: { problemId: string; kind: "CODE" | "PROMPT"; contestId?: string | null; sectionId?: string | null; attemptId?: string | null }) {
+    return request<{ draft: AssessmentDraft | null }>("/portal/assessment/drafts", { query: params })
+  },
+
+  saveDraft(data: { problemId: string; kind: "CODE" | "PROMPT"; contestId?: string | null; sectionId?: string | null; attemptId?: string | null; content: Record<string, unknown> }) {
+    return request<{ draft: AssessmentDraft }>("/portal/assessment/drafts", { method: "PUT", body: data })
   },
 }
 
@@ -1038,6 +1514,13 @@ export const adminApi = {
     timeLimit?: number
     memoryLimit?: number
     isPublic?: boolean
+    type?: ProblemType
+    aiSubtype?: AiSubtype | null
+    aiEnabled?: boolean
+    aiTokenBudget?: number | null
+    aiSystemPrompt?: string | null
+    aiAllowedFullCode?: boolean
+    starterCode?: string | Record<string, string> | null
   }) {
     return request<AdminProblem>("/dashboard/problems", { method: "POST", body: data })
   },
@@ -1058,7 +1541,16 @@ export const adminApi = {
 
   updateTestCase(
     testCaseId: string,
-    data: Partial<{ input: string; expectedOutput: string; isHidden: boolean; points: number; orderIndex: number }>
+    data: Partial<{
+      input: string
+      expectedOutput: string
+      isHidden: boolean
+      points: number
+      orderIndex: number
+      explanation: string | null
+      evaluatorType: AdminTestCase["evaluatorType"]
+      evaluatorConfig: Record<string, unknown> | null
+    }>
   ) {
     return request<AdminTestCase>(`/dashboard/problems/testcases/${testCaseId}`, {
       method: "PUT",
@@ -1088,7 +1580,16 @@ export const adminApi = {
 
   addTestCase(
     problemId: string,
-    data: { input: string; expectedOutput: string; isHidden: boolean; points?: number; orderIndex?: number }
+    data: {
+      input: string
+      expectedOutput: string
+      isHidden: boolean
+      points?: number
+      orderIndex?: number
+      explanation?: string | null
+      evaluatorType?: AdminTestCase["evaluatorType"]
+      evaluatorConfig?: Record<string, unknown> | null
+    }
   ) {
     return request<AdminTestCase>(`/dashboard/problems/${problemId}/testcases`, {
       method: "POST",
@@ -1208,9 +1709,80 @@ export const adminApi = {
 
   addProblemToContest(
     contestId: string,
-    data: { problemId: string; points: number; orderIndex: number; bonusPoints?: number }
+    data: {
+      problemId: string
+      points: number
+      orderIndex: number
+      bonusPoints?: number
+      questionTimeLimitMinutes?: number | null
+    }
   ) {
     return request<unknown>(`/dashboard/contests/${contestId}/problems`, { method: "POST", body: data })
+  },
+
+  contestSections(contestId: string) {
+    return request<AdminAssessmentSection[]>(`/dashboard/contests/${contestId}/sections`)
+  },
+
+  configureSections(
+    contestId: string,
+    sections: Array<{
+      kind: SectionKind
+      title?: string
+      instructions?: string | null
+      orderIndex?: number
+      durationMinutes?: number | null
+      enabled?: boolean
+      questionsToServe?: number | null
+      shuffleQuestions?: boolean
+      aiTokenBudget?: number | null
+    }>,
+    assessmentMode: AssessmentMode
+  ) {
+    return request<AdminAssessmentSection[]>(`/dashboard/contests/${contestId}/sections`, {
+      method: "PUT",
+      body: { sections, assessmentMode },
+    })
+  },
+
+  setSectionProblems(
+    contestId: string,
+    kind: SectionKind,
+    problems: Array<{
+      problemId: string
+      points: number
+      bonusPoints?: number
+      questionTimeLimitMinutes?: number | null
+    }>
+  ) {
+    return request<{ sectionId: string; count: number; totalMarks: number }>(
+      `/dashboard/contests/${contestId}/sections/${encodeURIComponent(kind)}/problems`,
+      { method: "PUT", body: { problems } }
+    )
+  },
+
+  setSectionQuestions(
+    contestId: string,
+    kind: SectionKind,
+    questions: Array<{
+      questionId: string
+      marks?: number
+      negativeMarks?: number
+      questionTimeLimitMinutes?: number | null
+    }>
+  ) {
+    return request<{ sectionId: string; count: number; totalMarks: number }>(
+      `/dashboard/contests/${contestId}/sections/${encodeURIComponent(kind)}/questions`,
+      { method: "PUT", body: { questions } }
+    )
+  },
+
+  analysis(contestId: string) {
+    return request<unknown>(`/dashboard/contests/${contestId}/analysis`)
+  },
+
+  aptitudeQuestions() {
+    return request<AdminQuestionBankItem[]>("/dashboard/aptitude/questions")
   },
 
   removeProblemFromContest(contestId: string, problemId: string) {

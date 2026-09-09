@@ -16,7 +16,8 @@ import { Switch } from "@/components/ui/switch"
 import { StaffGuard } from "@/components/admin-guard"
 import { ArrowLeft, Plus, Trash2, Save, Loader2, Upload } from "lucide-react"
 import Link from "next/link"
-import { adminApi, ApiError, type Difficulty } from "@/lib/api"
+import { adminApi, ApiError, type AdminTestCase, type Difficulty } from "@/lib/api"
+import { ProblemAssessmentFields, type ProblemAssessmentValues } from "@/components/admin/problem-assessment-fields"
 import JSZip from "jszip"
 
 export default function CreateProblemPageWrapper() {
@@ -42,8 +43,17 @@ function CreateProblemPage() {
     timeLimit: 1000,
     memoryLimit: 262144,
     isPublic: false,
+    assessment: {
+      type: "STANDARD" as ProblemAssessmentValues["type"],
+      aiSubtype: null,
+      aiEnabled: false,
+      aiTokenBudget: 4000,
+      aiSystemPrompt: "",
+      aiAllowedFullCode: false,
+      starterCode: "",
+    } as ProblemAssessmentValues,
     examples: [{ input: "", output: "", explanation: "" }],
-    testCases: [{ input: "", expectedOutput: "", isHidden: true, points: 10 }],
+    testCases: [{ input: "", expectedOutput: "", isHidden: true, points: 10, evaluatorType: "EXACT_MATCH", evaluatorConfigText: "" }],
   })
   const [newTag, setNewTag] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -87,7 +97,7 @@ function CreateProblemPage() {
   const addTestCase = () =>
     setFormData({
       ...formData,
-      testCases: [...formData.testCases, { input: "", expectedOutput: "", isHidden: true, points: 10 }],
+      testCases: [...formData.testCases, { input: "", expectedOutput: "", isHidden: true, points: 10, evaluatorType: "EXACT_MATCH", evaluatorConfigText: "" }],
     })
 
   const removeTestCase = (index: number) =>
@@ -98,6 +108,11 @@ function CreateProblemPage() {
       ...formData,
       testCases: formData.testCases.map((tc, i) => (i === index ? { ...tc, [field]: value } : tc)),
     })
+
+  const parseEvaluatorConfig = (value: string) => {
+    if (!value.trim()) return null
+    try { return JSON.parse(value) as Record<string, unknown> } catch { return { pattern: value } }
+  }
 
   const handleMdUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -170,6 +185,8 @@ function CreateProblemPage() {
           expectedOutput: tc.output!,
           isHidden: true,
           points: 10,
+          evaluatorType: "EXACT_MATCH",
+          evaluatorConfigText: "",
         }))
 
       if (newTestCases.length > 0) {
@@ -215,6 +232,13 @@ function CreateProblemPage() {
         timeLimit: formData.timeLimit,
         memoryLimit: formData.memoryLimit,
         isPublic: formData.isPublic,
+        type: formData.assessment.type,
+        aiSubtype: formData.assessment.aiSubtype,
+        aiEnabled: formData.assessment.aiEnabled,
+        aiTokenBudget: formData.assessment.aiTokenBudget,
+        aiSystemPrompt: formData.assessment.aiSystemPrompt || null,
+        aiAllowedFullCode: formData.assessment.aiAllowedFullCode,
+        starterCode: formData.assessment.starterCode || null,
       })
 
       // 2. Add test cases in bulk
@@ -226,6 +250,8 @@ function CreateProblemPage() {
           isHidden: tc.isHidden,
           points: tc.points,
           orderIndex: index,
+          evaluatorType: tc.evaluatorType as AdminTestCase["evaluatorType"],
+          evaluatorConfig: parseEvaluatorConfig(tc.evaluatorConfigText),
         }))
       )
 
@@ -407,6 +433,11 @@ function CreateProblemPage() {
                 </div>
               </CardContent>
             </Card>
+
+            <ProblemAssessmentFields
+              value={formData.assessment}
+              onChange={(assessment) => setFormData({ ...formData, assessment })}
+            />
 
             {/* Statement */}
             <Card className="border-border bg-card">
@@ -590,6 +621,10 @@ function CreateProblemPage() {
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
+                    </div>
+                    <div className="mb-3 grid gap-3 sm:grid-cols-[180px_1fr]">
+                      <div className="space-y-1"><Label className="text-xs text-muted-foreground">Evaluator</Label><Select value={testCase.evaluatorType} onValueChange={(value) => updateTestCase(index, "evaluatorType", value)}><SelectTrigger className="h-8 border-input bg-card text-xs text-foreground"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="EXACT_MATCH">Exact match</SelectItem><SelectItem value="NORMALIZED_EXACT_MATCH">Normalized exact</SelectItem><SelectItem value="REGEX">Regex</SelectItem><SelectItem value="JSON">JSON values</SelectItem><SelectItem value="NUMERIC">Numeric tolerance</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-1"><Label className="text-xs text-muted-foreground">Evaluator config (JSON or pattern)</Label><Input value={testCase.evaluatorConfigText} onChange={(event) => updateTestCase(index, "evaluatorConfigText", event.target.value)} placeholder='e.g. {"tolerance": 0.01} or ^answer:' className="h-8 border-input bg-card font-mono text-xs text-foreground" /></div>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-2">

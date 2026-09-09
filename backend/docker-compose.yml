@@ -1,0 +1,92 @@
+# =====================================================================
+# Coding Platform - Backend (API only)
+# Deploy on Coolify as a "Docker Compose" resource.
+#
+# Run + Submit are judged IN-PROCESS by the API (bounded by a global Judge0
+# concurrency gate). There is NO separate worker, NO RabbitMQ, and NO bundled
+# Redis anymore — the app uses your EXTERNAL Coolify Redis via REDIS_URL and
+# Judge0 as a separate stack (judge0-deploy/docker-compose.yml).
+#
+# Redeploying this file makes Coolify STOP + REMOVE the old `worker`, `redis`
+# and `rabbitmq` containers (and their volumes) that are no longer defined here.
+# =====================================================================
+
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-16}
+      NODE_ENV: production
+      PORT: 8080
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-604800}
+      DB_SSL: ${DB_SSL:-true}
+
+      # S3-compatible media storage. Production must provide real values;
+      # the application refuses to boot with the development MinIO defaults.
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
+      STORAGE_REGION: ${STORAGE_REGION:-auto}
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET}
+      STORAGE_FORCE_PATH_STYLE: ${STORAGE_FORCE_PATH_STYLE:-false}
+
+      # External Redis (required) — the shared async-run store.
+      REDIS_URL: ${REDIS_URL}
+
+      # Judge0 (separate stack).
+      JUDGE0_API_URL: ${JUDGE0_API_URL}
+      JUDGE0_AUTH_TOKEN: ${JUDGE0_AUTH_TOKEN:-}
+      # Per-HTTP-call budget to Judge0 (submit or one status poll), not total
+      # judging time. Raise further if large stress-test inputs still time out.
+      JUDGE0_TIMEOUT_MS: ${JUDGE0_TIMEOUT_MS:-60000}
+      JUDGE0_MAX_TIME_SEC: ${JUDGE0_MAX_TIME_SEC:-15}
+      JUDGE0_MAX_MEMORY_KB: ${JUDGE0_MAX_MEMORY_KB:-512000}
+      # Concurrency / backpressure — tune to ~2-3× JUDGE0_WORKER_COUNT.
+      JUDGE0_MAX_INFLIGHT: ${JUDGE0_MAX_INFLIGHT:-12}
+      JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-3}
+      RUN_MAX_PENDING: ${RUN_MAX_PENDING:-3000}
+      SUBMIT_MAX_PENDING: ${SUBMIT_MAX_PENDING:-10000}
+
+      # Kafka + RabbitMQ are unused (in-process judging). Left off intentionally.
+      KAFKA_ENABLED: "false"
+
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # The API runs DB migrations on startup.
+      RUN_DB_PUSH: "true"
+
+      # Optional integrations (empty = disabled at runtime)
+      PROBLEM_IMPORT_API_URL: ${PROBLEM_IMPORT_API_URL:-}
+      PROBLEM_IMPORT_API_KEY: ${PROBLEM_IMPORT_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_SERVICE_SID: ${TWILIO_SERVICE_SID:-}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      # Single URL — the app serving /oauth/callback. NOT the CORS list.
+      APP_URL: ${APP_URL:-}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1536M
+    networks:
+      - coolify
+
+networks:
+  coolify:
+    external: true
