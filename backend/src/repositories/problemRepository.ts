@@ -200,17 +200,22 @@ export class ProblemRepository {
   }
 
   async createManyTestCases(testCases: any[]) {
-    // Basic bulk insert raw query building
     if (testCases.length === 0) return [];
-    
-    const keys = Object.keys(testCases[0]);
+
+    const keys = [...new Set(testCases.flatMap((tc) => Object.keys(tc).filter((k) => tc[k] !== undefined)))];
     const columns = keys.map(k => `"${k}"`).join(', ');
-    const placeholders = testCases.map(() => `(${keys.map(() => '?').join(', ')})`).join(', ');
-    
+
     const values: any[] = [];
-    for (const tc of testCases) {
-      values.push(...Object.values(tc));
-    }
+    const placeholders = testCases
+      .map((tc) => {
+        const cells = keys.map((k) => {
+          if (tc[k] === undefined) return 'DEFAULT';
+          values.push(tc[k]);
+          return '?';
+        });
+        return `(${cells.join(', ')})`;
+      })
+      .join(', ');
 
     const { rows } = await db.raw(
       `INSERT INTO "testCases" (${columns}) VALUES ${placeholders} RETURNING *`,
