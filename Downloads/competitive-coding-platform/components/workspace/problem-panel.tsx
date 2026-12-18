@@ -20,15 +20,14 @@ interface ProblemPanelProps {
 export function ProblemPanel({ problem, submissions, submissionsLoading, isLoggedIn }: ProblemPanelProps) {
   const [showHints, setShowHints] = useState(false)
 
-  // Backend `examples` is a JSON array; fall back to visible sample test cases
   const examples =
-    problem.examples && problem.examples.length > 0
-      ? problem.examples
-      : problem.sampleTestCases.map((tc) => ({
+    problem.sampleTestCases && problem.sampleTestCases.length > 0
+      ? problem.sampleTestCases.map((tc) => ({
           input: tc.input,
           output: tc.expectedOutput,
           explanation: tc.explanation ?? undefined,
         }))
+      : (problem.examples ?? [])
 
   // hints is a single text blob; split lines into individual hints
   const hints = (problem.hints ?? "")

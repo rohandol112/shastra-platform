@@ -32,30 +32,30 @@ const problemFieldsSchema = z.object({
     .optional(),
   statement: z.string().trim().min(1, 'Statement is required').max(65_536),
   difficulty: z.enum(['EASY', 'MEDIUM', 'HARD']),
-  tags: z.array(z.string().trim().max(50)).max(10).default([]),
+  tags: z.array(z.string().trim().max(50)).max(10),
   inputFormat: z.string().max(16_384).nullish(),
   outputFormat: z.string().max(16_384).nullish(),
   constraints: z.string().max(16_384).nullish(),
-  examples: z.array(exampleSchema).max(10).default([]),
+  examples: z.array(exampleSchema).max(10),
   hints: z.string().max(16_384).nullish(),
   solutionApproach: z.string().max(65_536).nullish(),
-  timeLimit: z.number().int().min(100).max(15_000).default(1000), // milliseconds
-  memoryLimit: z.number().int().min(16_384).max(1_048_576).default(262_144), // KB
+  timeLimit: z.number().int().min(100).max(15_000), // milliseconds
+  memoryLimit: z.number().int().min(16_384).max(1_048_576), // KB
   // Candidate-facing assessment timer; separate from the Judge0 execution limit.
   questionTimeLimitMinutes: z.number().int().min(1).max(60 * 24 * 14).nullish(),
-  sourceLimit: z.number().int().min(1_024).max(1_000_000).default(50_000), // bytes
-  isPublic: z.boolean().default(false),
+  sourceLimit: z.number().int().min(1_024).max(1_000_000), // bytes
+  isPublic: z.boolean(),
   // AI_ASSISTED is canonical on problems. Accept the early prototype's
   // AI_ASSISTED_CODE spelling at the API boundary and normalize it here.
   type: z.preprocess(
     (value) => (value === 'AI_ASSISTED_CODE' ? 'AI_ASSISTED' : value),
     z.enum(['STANDARD', 'AI_ASSISTED', 'PROMPT_ENGINEERING']),
-  ).default('STANDARD'),
+  ),
   aiSubtype: z.enum(['DEBUGGING', 'FEATURE_DEVELOPMENT']).nullish(),
-  aiEnabled: z.boolean().default(false),
+  aiEnabled: z.boolean(),
   aiTokenBudget: z.number().int().min(100).max(100_000).nullish(),
   aiSystemPrompt: z.string().max(16_384).nullish(),
-  aiAllowedFullCode: z.boolean().default(false),
+  aiAllowedFullCode: z.boolean(),
   starterCode: z.union([z.string(), z.record(z.string(), z.string())]).nullish(),
 });
 
@@ -71,7 +71,19 @@ function validateAssessmentFields(data: { type?: string; aiSubtype?: string | nu
   }
 }
 
-export const createProblemSchema = problemFieldsSchema.superRefine(validateAssessmentFields);
+export const createProblemSchema = problemFieldsSchema
+  .extend({
+    tags: problemFieldsSchema.shape.tags.default([]),
+    examples: problemFieldsSchema.shape.examples.default([]),
+    timeLimit: problemFieldsSchema.shape.timeLimit.default(1000),
+    memoryLimit: problemFieldsSchema.shape.memoryLimit.default(262_144),
+    sourceLimit: problemFieldsSchema.shape.sourceLimit.default(50_000),
+    isPublic: problemFieldsSchema.shape.isPublic.default(false),
+    type: problemFieldsSchema.shape.type.default('STANDARD'),
+    aiEnabled: problemFieldsSchema.shape.aiEnabled.default(false),
+    aiAllowedFullCode: problemFieldsSchema.shape.aiAllowedFullCode.default(false),
+  })
+  .superRefine(validateAssessmentFields);
 
 export const updateProblemSchema = problemFieldsSchema.partial().superRefine(validateAssessmentFields).refine(
   (data) => Object.keys(data).length > 0,
@@ -81,18 +93,25 @@ export const updateProblemSchema = problemFieldsSchema.partial().superRefine(val
 // 100 MB per field — covers very large stress-test inputs (big arrays/graphs).
 const TEST_CASE_MAX_CHARS = 100_000_000;
 
-export const createTestCaseSchema = z.object({
+const testCaseFieldsSchema = z.object({
   input: z.string().max(TEST_CASE_MAX_CHARS),
   expectedOutput: z.string().max(TEST_CASE_MAX_CHARS),
-  isHidden: z.boolean().default(true),
-  points: z.number().int().min(0).max(100).default(10),
+  isHidden: z.boolean(),
+  points: z.number().int().min(0).max(100),
   explanation: z.string().max(4_096).nullish(),
-  orderIndex: z.number().int().min(0).default(0),
-  evaluatorType: z.enum(['EXACT_MATCH', 'NORMALIZED_EXACT_MATCH', 'REGEX', 'JSON', 'NUMERIC']).default('EXACT_MATCH'),
+  orderIndex: z.number().int().min(0),
+  evaluatorType: z.enum(['EXACT_MATCH', 'NORMALIZED_EXACT_MATCH', 'REGEX', 'JSON', 'NUMERIC']),
   evaluatorConfig: z.record(z.string(), z.unknown()).nullish(),
 });
 
-export const updateTestCaseSchema = createTestCaseSchema.partial().refine(
+export const createTestCaseSchema = testCaseFieldsSchema.extend({
+  isHidden: testCaseFieldsSchema.shape.isHidden.default(true),
+  points: testCaseFieldsSchema.shape.points.default(10),
+  orderIndex: testCaseFieldsSchema.shape.orderIndex.default(0),
+  evaluatorType: testCaseFieldsSchema.shape.evaluatorType.default('EXACT_MATCH'),
+});
+
+export const updateTestCaseSchema = testCaseFieldsSchema.partial().refine(
   (data) => Object.keys(data).length > 0,
   { message: 'At least one field must be provided' }
 );

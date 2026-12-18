@@ -379,7 +379,8 @@ export const problemService = {
     if (!problem) return fail(errorCodes.problemNotFound, errorMessages[errorCodes.problemNotFound]);
     if (!canManageProblem(user, problem)) return forbidden();
 
-    const created = await problemRepo.createTestCase({ ...parsed.data, problemId });
+    const orderIndex = parsed.data.orderIndex || (await problemRepo.countTestCases(problemId));
+    const created = await problemRepo.createTestCase({ ...parsed.data, orderIndex, problemId });
     return ok(created);
   },
 
@@ -391,8 +392,13 @@ export const problemService = {
     if (!problem) return fail(errorCodes.problemNotFound, errorMessages[errorCodes.problemNotFound]);
     if (!canManageProblem(user, problem)) return forbidden();
 
+    const existingCount = await problemRepo.countTestCases(problemId);
     const created = await problemRepo.createManyTestCases(
-      parsed.data.testCases.map((tc, index) => ({ ...tc, orderIndex: tc.orderIndex || index, problemId }))
+      parsed.data.testCases.map((tc, index) => ({
+        ...tc,
+        orderIndex: tc.orderIndex || existingCount + index,
+        problemId,
+      }))
     );
     return ok({ created: created.length, testCases: created });
   },
@@ -561,11 +567,14 @@ export const problemService = {
     const testCases = await problemRepo.getTestCases(problemId, true);
     const AdmZip = (await import('adm-zip')).default;
     const zip = new AdmZip();
-    testCases.forEach((tc: { input: string; expectedOutput: string }, i: number) => {
+    const manifest: { file: string; isHidden: boolean; points: number }[] = [];
+    testCases.forEach((tc: { input: string; expectedOutput: string; isHidden: boolean; points: number }, i: number) => {
       const n = i + 1;
       zip.addFile(`testcases/${n}.in`, Buffer.from(tc.input, 'utf8'));
       zip.addFile(`testcases/${n}.out`, Buffer.from(tc.expectedOutput, 'utf8'));
+      manifest.push({ file: String(n), isHidden: tc.isHidden !== false, points: tc.points ?? 10 });
     });
+    zip.addFile('testcases/manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'));
     return ok(zip.toBuffer());
   },
 
@@ -671,21 +680,39 @@ export const problemService = {
       );
 
       // Pair testcases/*.in with matching .out files.
-      const inEntries = zipEntries.filter(
-        (e) => e.entryName.toLowerCase().startsWith('testcases/') && e.entryName.toLowerCase().endsWith('.in')
-      );
+      const inEntries = zipEntries
+        .filter((e) => e.entryName.toLowerCase().startsWith('testcases/') && e.entryName.toLowerCase().endsWith('.in'))
+        .sort((a, b) => a.entryName.localeCompare(b.entryName, undefined, { numeric: true }));
+
+      const manifestEntry = zipEntries.find((e) => e.entryName.toLowerCase() === 'testcases/manifest.json');
+      const flags = new Map<string, { isHidden?: unknown; points?: unknown }>();
+      if (manifestEntry) {
+        try {
+          const parsedManifest = JSON.parse(manifestEntry.getData().toString('utf8'));
+          if (Array.isArray(parsedManifest)) {
+            for (const item of parsedManifest) {
+              if (item && item.file !== undefined) flags.set(String(item.file), item);
+            }
+          }
+        } catch {
+          logger.warn({ problemId: createdProblem.id }, 'bulk upload: ignoring invalid testcases/manifest.json');
+        }
+      }
 
       let orderIndex = 0;
       for (const inEntry of inEntries) {
         const outEntryName = inEntry.entryName.replace(/\.in$/i, '.out');
         const outEntry = zipEntries.find((e) => e.entryName === outEntryName);
         if (outEntry) {
+          const base = inEntry.entryName.slice('testcases/'.length).replace(/\.in$/i, '');
+          const flag = flags.get(base);
+          const points = typeof flag?.points === 'number' && flag.points >= 0 && flag.points <= 100 ? Math.round(flag.points) : 10;
           await problemRepo.createTestCase({
             problemId: createdProblem.id,
             input: inEntry.getData().toString('utf8'),
             expectedOutput: outEntry.getData().toString('utf8'),
-            isHidden: true,
-            points: 10,
+            isHidden: flag?.isHidden !== false,
+            points,
             orderIndex: orderIndex++,
           });
         }
