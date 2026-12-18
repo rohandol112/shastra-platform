@@ -1395,7 +1395,7 @@ export const adminApi = {
   },
 
   bulkAddTestCases(problemId: string, testCases: Partial<AdminTestCase>[]) {
-    return request<unknown>(`/dashboard/problems/${problemId}/testcases/bulk`, {
+    return request<{ created: number; testCases: AdminTestCase[] }>(`/dashboard/problems/${problemId}/testcases/bulk`, {
       method: "POST",
       body: { testCases },
     })

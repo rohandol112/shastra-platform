@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
 import { toast } from "sonner"
@@ -28,6 +28,7 @@ import {
   Check,
   Wand2,
   Download,
+  Upload,
 } from "lucide-react"
 import {
   adminApi,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/api"
 import { useAuthStore, canGenerateTestCases } from "@/lib/stores/auth-store"
 import { LANGUAGES } from "@/lib/stores/workspace-store"
+import { parseTestCaseZip, uploadTestCasesInChunks } from "@/lib/testcase-zip"
 
 export default function EditProblemPageWrapper() {
   return (
@@ -72,10 +74,12 @@ function EditProblemPage() {
     isPublic: false,
   })
   const [newTag, setNewTag] = useState("")
+  const [examples, setExamples] = useState<EditableExample[]>([])
 
   // Test cases
   const [testCases, setTestCases] = useState<AdminTestCase[]>([])
   const [tcLoading, setTcLoading] = useState(true)
+  const flushTestCasesRef = useRef<(() => Promise<boolean>) | null>(null)
 
   useEffect(() => {
     Promise.all([adminApi.problem(problemId), adminApi.testCases(problemId)])
@@ -95,6 +99,13 @@ function EditProblemPage() {
           memoryLimit: p.memoryLimit,
           isPublic: p.isPublic,
         })
+        setExamples(
+          (p.examples ?? []).map((ex) => ({
+            input: ex.input ?? "",
+            output: ex.output ?? "",
+            explanation: ex.explanation ?? "",
+          }))
+        )
         setTestCases(tcs.testCases)
       })
       .catch((err) => toast.error(err instanceof ApiError ? err.message : "Failed to load problem"))
@@ -107,6 +118,7 @@ function EditProblemPage() {
   const handleSave = async () => {
     setSaving(true)
     try {
+      const testCasesSaved = (await flushTestCasesRef.current?.()) ?? true
       await adminApi.updateProblem(problemId, {
         title: form.title,
         slug: form.slug,
@@ -120,8 +132,15 @@ function EditProblemPage() {
         timeLimit: form.timeLimit,
         memoryLimit: form.memoryLimit,
         isPublic: form.isPublic,
+        examples: examples
+          .filter((ex) => ex.input.trim() || ex.output.trim())
+          .map((ex) => ({ input: ex.input, output: ex.output, explanation: ex.explanation.trim() || undefined })),
       })
-      toast.success("Problem saved — changes are live immediately")
+      if (testCasesSaved) {
+        toast.success("Problem saved — changes are live immediately")
+      } else {
+        toast.warning("Problem saved, but an unsaved test case could not be saved — check the Test Cases section")
+      }
     } catch (err) {
       if (err instanceof ApiError && err.errors?.length) {
         toast.error(`${err.message}: ${err.errors.map((e) => `${e.field} — ${e.message}`).join(", ")}`)
@@ -376,6 +395,83 @@ function EditProblemPage() {
               </CardContent>
             </Card>
 
+            <Card className="border-border bg-card">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-foreground">Examples (shown to users)</CardTitle>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={examples.length >= MAX_EXAMPLES}
+                  onClick={() => setExamples([...examples, { input: "", output: "", explanation: "" }])}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Example
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {examples.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">
+                    No examples. Students still see every non-hidden test case as a sample.
+                  </p>
+                ) : (
+                  examples.map((example, index) => (
+                    <div key={index} className="rounded-lg border border-border bg-background p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="font-medium text-foreground">Example {index + 1}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setExamples(examples.filter((_, i) => i !== index))}
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label className="text-muted-foreground">Input</Label>
+                          <Textarea
+                            value={example.input}
+                            onChange={(e) =>
+                              setExamples(examples.map((ex, i) => (i === index ? { ...ex, input: e.target.value } : ex)))
+                            }
+                            rows={2}
+                            className="max-h-40 overflow-y-auto border-input bg-card font-mono text-foreground"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-muted-foreground">Output</Label>
+                          <Textarea
+                            value={example.output}
+                            onChange={(e) =>
+                              setExamples(examples.map((ex, i) => (i === index ? { ...ex, output: e.target.value } : ex)))
+                            }
+                            rows={2}
+                            className="max-h-40 overflow-y-auto border-input bg-card font-mono text-foreground"
+                          />
+                        </div>
+                      </div>
+                      <div className="mt-4 space-y-2">
+                        <Label className="text-muted-foreground">Explanation (optional)</Label>
+                        <Textarea
+                          value={example.explanation}
+                          onChange={(e) =>
+                            setExamples(
+                              examples.map((ex, i) => (i === index ? { ...ex, explanation: e.target.value } : ex))
+                            )
+                          }
+                          rows={2}
+                          className="border-input bg-card text-foreground"
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
             {/* Stress-test generator — random inputs from a generator program,
                 correct outputs from a reference solution, both via Judge0. */}
             <TestCaseGenerator problemId={problemId} onGenerated={(created) => setTestCases((prev) => [...prev, ...created])} />
@@ -386,6 +482,7 @@ function EditProblemPage() {
               testCases={testCases}
               setTestCases={setTestCases}
               loading={tcLoading}
+              flushRef={flushTestCasesRef}
             />
           </div>
         </div>
@@ -393,6 +490,10 @@ function EditProblemPage() {
     </div>
   )
 }
+
+const MAX_EXAMPLES = 10
+
+type EditableExample = { input: string; output: string; explanation: string }
 
 // ---------------------------------------------------------------------------
 
@@ -725,11 +826,13 @@ function TestCaseManager({
   testCases,
   setTestCases,
   loading,
+  flushRef,
 }: {
   problemId: string
   testCases: AdminTestCase[]
   setTestCases: React.Dispatch<React.SetStateAction<AdminTestCase[]>>
   loading: boolean
+  flushRef: React.MutableRefObject<(() => Promise<boolean>) | null>
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<{ input: string; expectedOutput: string; isHidden: boolean; points: number }>({
@@ -739,6 +842,7 @@ function TestCaseManager({
     points: 10,
   })
   const [busy, setBusy] = useState(false)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [newTc, setNewTc] = useState({ input: "", expectedOutput: "", isHidden: true, points: 10 })
 
@@ -747,16 +851,18 @@ function TestCaseManager({
     setDraft({ input: tc.input, expectedOutput: tc.expectedOutput, isHidden: tc.isHidden, points: tc.points })
   }
 
-  const saveEdit = async () => {
-    if (!editingId) return
+  const saveEdit = async (): Promise<boolean> => {
+    if (!editingId) return true
     setBusy(true)
     try {
       const updated = await adminApi.updateTestCase(editingId, draft)
       setTestCases((prev) => prev.map((tc) => (tc.id === editingId ? { ...tc, ...updated } : tc)))
       setEditingId(null)
       toast.success("Test case updated — live immediately")
+      return true
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Update failed")
+      return false
     } finally {
       setBusy(false)
     }
@@ -768,6 +874,7 @@ function TestCaseManager({
     try {
       await adminApi.deleteTestCase(id)
       setTestCases((prev) => prev.filter((tc) => tc.id !== id))
+      if (editingId === id) setEditingId(null)
       toast.success("Test case deleted")
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Delete failed")
@@ -776,27 +883,83 @@ function TestCaseManager({
     }
   }
 
-  const addNew = async () => {
-    if (!newTc.input.trim() || !newTc.expectedOutput.trim()) {
-      toast.error("Input and expected output are required")
-      return
+  const nextOrderIndex = () => testCases.reduce((max, tc) => Math.max(max, tc.orderIndex ?? 0), -1) + 1
+
+  const toggleHidden = async (tc: AdminTestCase) => {
+    setTogglingId(tc.id)
+    try {
+      const updated = await adminApi.updateTestCase(tc.id, { isHidden: !tc.isHidden })
+      setTestCases((prev) => prev.map((t) => (t.id === tc.id ? { ...t, ...updated } : t)))
+      toast.success(updated.isHidden ? "Test case is now hidden" : "Test case is now public — students can see it")
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not change visibility")
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  const importZip = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    setBusy(true)
+    try {
+      const { testCases: parsed, unpaired } = await parseTestCaseZip(file)
+      if (parsed.length === 0) {
+        toast.error("No valid input/output pairs found in ZIP")
+        return
+      }
+      const created = await uploadTestCasesInChunks(problemId, parsed, nextOrderIndex())
+      setTestCases((prev) => [...prev, ...created])
+      const publicCount = created.filter((tc) => !tc.isHidden).length
+      toast.success(`Imported ${created.length} test cases (${publicCount} public) — live immediately`)
+      if (unpaired.length > 0) {
+        toast.warning(`Skipped ${unpaired.length} file(s) with no matching input/output: ${unpaired.slice(0, 5).join(", ")}`)
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "ZIP import failed")
+      adminApi
+        .testCases(problemId)
+        .then((res) => setTestCases(res.testCases))
+        .catch(() => undefined)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const addNew = async (): Promise<boolean> => {
+    if (!newTc.expectedOutput.trim()) {
+      toast.error("Expected output is required")
+      return false
     }
     setBusy(true)
     try {
       const created = await adminApi.addTestCase(problemId, {
         ...newTc,
-        orderIndex: testCases.length,
+        orderIndex: nextOrderIndex(),
       })
       setTestCases((prev) => [...prev, created])
       setNewTc({ input: "", expectedOutput: "", isHidden: true, points: 10 })
       setAdding(false)
       toast.success("Test case added — live immediately")
+      return true
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Add failed")
+      return false
     } finally {
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    flushRef.current = async () => {
+      let saved = await saveEdit()
+      if (adding && (newTc.input.trim() || newTc.expectedOutput.trim())) {
+        saved = (await addNew()) && saved
+      }
+      return saved
+    }
+  })
 
   return (
     <Card className="border-border bg-card">
@@ -820,6 +983,16 @@ function TestCaseManager({
               Export ZIP
             </Button>
           )}
+          <Label
+            htmlFor="edit-zip-upload"
+            className={busy ? "pointer-events-none opacity-50" : "cursor-pointer"}
+          >
+            <span className="inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground">
+              <Upload className="mr-2 h-4 w-4" />
+              Import .zip
+            </span>
+          </Label>
+          <input id="edit-zip-upload" type="file" accept=".zip" className="hidden" onChange={importZip} disabled={busy} />
           <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)} disabled={adding}>
             <Plus className="mr-2 h-4 w-4" />
             Add Test Case
@@ -840,7 +1013,7 @@ function TestCaseManager({
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Switch checked={newTc.isHidden} onCheckedChange={(v) => setNewTc({ ...newTc, isHidden: v })} />
-                      Hidden
+                      {newTc.isHidden ? "Hidden" : "Public (shown to students)"}
                     </label>
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
                       Points
@@ -900,7 +1073,7 @@ function TestCaseManager({
                               checked={draft.isHidden}
                               onCheckedChange={(v) => setDraft({ ...draft, isHidden: v })}
                             />
-                            Hidden
+                            {draft.isHidden ? "Hidden" : "Public (shown to students)"}
                           </label>
                           <label className="flex items-center gap-2 text-xs text-muted-foreground">
                             Points
@@ -945,24 +1118,31 @@ function TestCaseManager({
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-foreground">Test Case {index + 1}</span>
-                          <Badge
-                            variant="outline"
-                            className={
-                              tc.isHidden
-                                ? "border-warning/30 bg-warning/10 text-warning"
-                                : "border-success/30 bg-success/10 text-success"
-                            }
+                          <button
+                            type="button"
+                            onClick={() => toggleHidden(tc)}
+                            disabled={togglingId === tc.id || busy}
+                            title={tc.isHidden ? "Click to make public" : "Click to hide from students"}
+                            className="disabled:opacity-50"
                           >
-                            {tc.isHidden ? (
-                              <>
-                                <EyeOff className="mr-1 h-3 w-3" /> Hidden
-                              </>
-                            ) : (
-                              <>
-                                <Globe className="mr-1 h-3 w-3" /> Sample
-                              </>
-                            )}
-                          </Badge>
+                            <Badge
+                              variant="outline"
+                              className={
+                                tc.isHidden
+                                  ? "cursor-pointer border-warning/30 bg-warning/10 text-warning"
+                                  : "cursor-pointer border-success/30 bg-success/10 text-success"
+                              }
+                            >
+                              {togglingId === tc.id ? (
+                                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                              ) : tc.isHidden ? (
+                                <EyeOff className="mr-1 h-3 w-3" />
+                              ) : (
+                                <Globe className="mr-1 h-3 w-3" />
+                              )}
+                              {tc.isHidden ? "Hidden" : "Public"}
+                            </Badge>
+                          </button>
                           <span className="text-xs text-muted-foreground">{tc.points} pts</span>
                         </div>
                         <div className="flex items-center gap-1">

@@ -17,7 +17,7 @@ import { StaffGuard } from "@/components/admin-guard"
 import { ArrowLeft, Plus, Trash2, Save, Loader2, Upload } from "lucide-react"
 import Link from "next/link"
 import { adminApi, ApiError, type Difficulty } from "@/lib/api"
-import JSZip from "jszip"
+import { parseTestCaseZip, uploadTestCasesInChunks } from "@/lib/testcase-zip"
 
 export default function CreateProblemPageWrapper() {
   return (
@@ -139,47 +139,26 @@ function CreateProblemPage() {
 
   const handleZipUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ""
     if (!file) return
 
     try {
-      const zip = new JSZip()
-      const contents = await zip.loadAsync(file)
-
-      const testCaseMap = new Map<string, { input?: string; output?: string }>()
-
-      for (const [relativePath, zipEntry] of Object.entries(contents.files)) {
-        if (zipEntry.dir) continue
-
-        const content = await zipEntry.async("text")
-        
-        if (relativePath.startsWith("input/") || relativePath.match(/in.*\.txt$/i)) {
-          const id = relativePath.replace(/[^0-9]/g, "") || relativePath
-          const existing = testCaseMap.get(id) || {}
-          testCaseMap.set(id, { ...existing, input: content.trim() })
-        } else if (relativePath.startsWith("output/") || relativePath.match(/out.*\.txt$/i)) {
-          const id = relativePath.replace(/[^0-9]/g, "") || relativePath
-          const existing = testCaseMap.get(id) || {}
-          testCaseMap.set(id, { ...existing, output: content.trim() })
-        }
-      }
-
-      const newTestCases = Array.from(testCaseMap.values())
-        .filter((tc) => tc.input && tc.output)
-        .map((tc) => ({
-          input: tc.input!,
-          expectedOutput: tc.output!,
-          isHidden: true,
-          points: 10,
-        }))
+      const { testCases: newTestCases, unpaired } = await parseTestCaseZip(file)
 
       if (newTestCases.length > 0) {
-        setFormData({
-          ...formData,
-          testCases: [...formData.testCases.filter(tc => tc.input.trim() || tc.expectedOutput.trim()), ...newTestCases],
-        })
-        toast.success(`Imported ${newTestCases.length} test cases from ZIP`)
+        setFormData((prev) => ({
+          ...prev,
+          testCases: [...prev.testCases.filter((tc) => tc.input.trim() || tc.expectedOutput.trim()), ...newTestCases],
+        }))
+        const publicCount = newTestCases.filter((tc) => !tc.isHidden).length
+        toast.success(
+          `Imported ${newTestCases.length} test cases from ZIP${publicCount ? ` (${publicCount} public)` : ""}`
+        )
       } else {
         toast.error("No valid input/output pairs found in ZIP")
+      }
+      if (unpaired.length > 0) {
+        toast.warning(`Skipped ${unpaired.length} file(s) with no matching input/output: ${unpaired.slice(0, 5).join(", ")}`)
       }
     } catch (err) {
       console.error(err)
@@ -190,15 +169,20 @@ function CreateProblemPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const validTestCases = formData.testCases.filter((tc) => tc.input.trim() && tc.expectedOutput.trim())
-    if (validTestCases.length === 0) {
-      toast.error("Add at least one test case with input and expected output")
+    const filledTestCases = formData.testCases.filter((tc) => tc.input.trim() || tc.expectedOutput.trim())
+    const missingOutput = formData.testCases.findIndex((tc) => tc.input.trim() && !tc.expectedOutput.trim())
+    if (missingOutput !== -1) {
+      toast.error(`Test case ${missingOutput + 1} has an input but no expected output`)
+      return
+    }
+    if (filledTestCases.length === 0) {
+      toast.error("Add at least one test case with an expected output")
       return
     }
 
     setIsSubmitting(true)
+    let createdProblemId: string | null = null
     try {
-      // 1. Create the problem
       const problem = await adminApi.createProblem({
         title: formData.title,
         slug: formData.slug || generateSlug(formData.title),
@@ -210,29 +194,25 @@ function CreateProblemPage() {
         constraints: formData.constraints || undefined,
         hints: formData.hints || undefined,
         examples: formData.examples
-          .filter((ex) => ex.input.trim() && ex.output.trim())
-          .map((ex) => ({ input: ex.input, output: ex.output, explanation: ex.explanation || undefined })),
+          .filter((ex) => ex.input.trim() || ex.output.trim())
+          .map((ex) => ({ input: ex.input, output: ex.output, explanation: ex.explanation.trim() || undefined })),
         timeLimit: formData.timeLimit,
         memoryLimit: formData.memoryLimit,
         isPublic: formData.isPublic,
       })
+      createdProblemId = problem.id
 
-      // 2. Add test cases in bulk
-      await adminApi.bulkAddTestCases(
-        problem.id,
-        validTestCases.map((tc, index) => ({
-          input: tc.input,
-          expectedOutput: tc.expectedOutput,
-          isHidden: tc.isHidden,
-          points: tc.points,
-          orderIndex: index,
-        }))
-      )
+      const created = await uploadTestCasesInChunks(problem.id, filledTestCases, 0)
+      const publicCount = created.filter((tc) => !tc.isHidden).length
 
-      toast.success(`Problem created with ${validTestCases.length} test cases`)
+      toast.success(`Problem created with ${created.length} test cases (${publicCount} public)`)
       router.push("/admin/problems")
     } catch (err) {
       setIsSubmitting(false)
+      if (createdProblemId) {
+        await adminApi.deleteProblem(createdProblemId).catch(() => undefined)
+        toast.error("Test cases could not be saved, so the problem was not created. Your form is unchanged — try again.")
+      }
       if (err instanceof ApiError && err.errors?.length) {
         toast.error(`${err.message}: ${err.errors.map((e) => e.message).join(", ")}`)
       } else {
@@ -565,7 +545,7 @@ function CreateProblemPage() {
                             checked={testCase.isHidden}
                             onCheckedChange={(checked) => updateTestCase(index, "isHidden", checked)}
                           />
-                          Hidden
+                          {testCase.isHidden ? "Hidden" : "Public (shown to students)"}
                         </label>
                         <label className="flex items-center gap-2 text-xs text-muted-foreground">
                           Points
