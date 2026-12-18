@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ChangeEvent } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -16,8 +16,60 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Download, Loader2 } from "lucide-react"
+import { Download, FileJson, Loader2, Upload } from "lucide-react"
 import { adminApi, ApiError, type ImportResult } from "@/lib/api"
+
+const STANDARD_IMPORT_TEMPLATE = JSON.stringify({
+  format: "shastra.problem.v1",
+  publish: false,
+  problems: [{
+    title: "Language-neutral sample",
+    slug: "language-neutral-sample",
+    type: "STANDARD",
+    difficulty: "MEDIUM",
+    tags: ["arrays"],
+    statement: "Describe the task here in Markdown.",
+    inputFormat: "Describe the input shape.",
+    outputFormat: "Describe the output shape.",
+    constraints: "1 <= n <= 100000",
+    questionTimeLimitMinutes: null,
+    sourceLimit: 50000,
+    examples: [{ input: "1", output: "1", explanation: "Explain the example." }],
+    // Use one string for every language or a map for language-specific
+    // scaffolds. No language is required by the import format.
+    starterCode: {
+      cpp: "// starter code",
+      python: "# starter code",
+      java: "// starter code",
+      javascript: "// starter code",
+      typescript: "// starter code",
+      c: "/* starter code */",
+      go: "// starter code",
+      rust: "// starter code",
+      csharp: "// starter code",
+      kotlin: "// starter code",
+      swift: "// starter code",
+      ruby: "# starter code",
+      php: "<?php // starter code",
+    },
+    assessment: {
+      type: "STANDARD",
+      aiSubtype: null,
+      aiEnabled: false,
+      aiTokenBudget: null,
+      aiSystemPrompt: null,
+      aiAllowedFullCode: false,
+    },
+    testCases: [{
+      input: "1",
+      expectedOutput: "1",
+      isHidden: false,
+      points: 10,
+      evaluatorType: "EXACT_MATCH",
+      evaluatorConfig: null,
+    }],
+  }],
+}, null, 2)
 
 export function ImportProblemsDialog({ onImported }: { onImported: () => void }) {
   const [open, setOpen] = useState(false)
@@ -55,13 +107,14 @@ export function ImportProblemsDialog({ onImported }: { onImported: () => void })
     }
   }
 
-  const handleJson = async () => {
-    let problems: unknown[]
-    try {
-      const parsed = JSON.parse(jsonText)
-      problems = Array.isArray(parsed) ? parsed : [parsed]
-    } catch {
-      toast.error("Invalid JSON")
+  const importJsonPayload = async (parsed: unknown) => {
+    const problems = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === "object" && Array.isArray((parsed as { problems?: unknown[] }).problems)
+        ? (parsed as { problems: unknown[] }).problems
+        : [parsed]
+    if (problems.length === 0 || problems.some((problem) => !problem || typeof problem !== "object")) {
+      toast.error("The import must contain at least one problem object")
       return
     }
     setBusy(true)
@@ -82,6 +135,39 @@ export function ImportProblemsDialog({ onImported }: { onImported: () => void })
     }
   }
 
+  const handleJson = async () => {
+    try {
+      await importJsonPayload(JSON.parse(jsonText))
+    } catch {
+      toast.error("Invalid JSON")
+    }
+  }
+
+  const handleJsonFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+    try {
+      const parsed = JSON.parse(await file.text())
+      setJsonText(JSON.stringify(parsed, null, 2))
+      await importJsonPayload(parsed)
+    } catch {
+      toast.error("That file is not valid JSON")
+    }
+  }
+
+  const downloadTemplate = () => {
+    const blob = new Blob([STANDARD_IMPORT_TEMPLATE], { type: "application/json" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = "shastra-problem-v1.template.json"
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -94,14 +180,15 @@ export function ImportProblemsDialog({ onImported }: { onImported: () => void })
         <DialogHeader>
           <DialogTitle className="text-foreground">Import Problems</DialogTitle>
           <DialogDescription>
-            Pull problems from LeetCode / Codeforces via the bridge API, or paste normalized JSON directly.
+            Import one standard JSON package for standard coding, AI-assisted coding, and prompt engineering. Starter
+            code can be a language map, so the format is not Java-specific.
           </DialogDescription>
         </DialogHeader>
 
         <Tabs defaultValue="api">
           <TabsList className="bg-background">
             <TabsTrigger value="api">From LeetCode / Codeforces</TabsTrigger>
-            <TabsTrigger value="json">Paste JSON</TabsTrigger>
+            <TabsTrigger value="json">Standard JSON</TabsTrigger>
           </TabsList>
 
           <TabsContent value="api" className="space-y-4 pt-2">
@@ -136,20 +223,34 @@ export function ImportProblemsDialog({ onImported }: { onImported: () => void })
           </TabsContent>
 
           <TabsContent value="json" className="space-y-4 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <FileJson className="h-4 w-4 text-violet-300" />
+                <span><code>shastra.problem.v1</code> · one format for every assessment type</span>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={downloadTemplate}>Download template</Button>
+            </div>
             <div className="space-y-2">
-              <Label className="text-foreground">Normalized problem JSON (array or single object)</Label>
+              <Label className="text-foreground">Standard JSON package (array, single problem, or package wrapper)</Label>
               <Textarea
                 value={jsonText}
                 onChange={(e) => setJsonText(e.target.value)}
-                placeholder='[{"title":"Two Sum","statement":"...","difficulty":"EASY","testCases":[{"input":"...","expectedOutput":"..."}]}]'
+                placeholder='{"format":"shastra.problem.v1","problems":[{"title":"...","type":"PROMPT_ENGINEERING","statement":"...","testCases":[...]}]}'
                 rows={8}
                 className="border-input bg-background font-mono text-xs text-foreground"
               />
             </div>
-            <Button onClick={handleJson} disabled={busy} className="w-full">
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-              Import JSON
-            </Button>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Label htmlFor="standard-json-upload" className="flex h-10 cursor-pointer items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-accent">
+                <Upload className="mr-2 h-4 w-4" />
+                Choose JSON & import
+              </Label>
+              <input id="standard-json-upload" type="file" accept=".json,application/json" className="hidden" onChange={handleJsonFile} />
+              <Button onClick={handleJson} disabled={busy}>
+                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                Import pasted JSON
+              </Button>
+            </div>
           </TabsContent>
         </Tabs>
 

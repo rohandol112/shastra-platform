@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { DifficultyBadge } from "@/components/ui/difficulty-badge"
 import { StaffGuard } from "@/components/admin-guard"
+import { AssessmentSectionsBuilder } from "@/components/admin/assessment-sections-builder"
 import { ArrowLeft, Save, Plus, X, Search, Loader2, Eye } from "lucide-react"
 import {
   adminApi,
@@ -24,6 +25,7 @@ import {
   type ContestType,
   type ContestStatus,
   type Difficulty,
+  type AssessmentMode,
 } from "@/lib/api"
 
 const STATUSES: ContestStatus[] = ["DRAFT", "SCHEDULED", "RUNNING", "ENDED", "CANCELLED"]
@@ -34,6 +36,7 @@ interface SelectedProblem {
   difficulty: Difficulty
   points: number
   bonus: number
+  questionTimeLimitMinutes: number | null
 }
 
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -61,6 +64,7 @@ function EditContestPage() {
   const [saving, setSaving] = useState(false)
   const [slug, setSlug] = useState("")
   const [status, setStatus] = useState<ContestStatus>("DRAFT")
+  const [assessmentMode, setAssessmentMode] = useState<AssessmentMode>("LEGACY")
   const [originalProblemIds, setOriginalProblemIds] = useState<string[]>([])
 
   const [form, setForm] = useState({
@@ -71,6 +75,7 @@ function EditContestPage() {
     startTime: "",
     endDate: "",
     endTime: "",
+    durationMinutes: "120",
     type: "PUBLIC" as ContestType,
     isPublic: true,
     maxParticipants: "",
@@ -89,6 +94,7 @@ function EditContestPage() {
       .then((c: AdminContestDetail) => {
         setSlug(c.slug)
         setStatus(c.status)
+        setAssessmentMode(c.assessmentMode || "LEGACY")
         setForm({
           title: c.title,
           slug: c.slug,
@@ -97,6 +103,7 @@ function EditContestPage() {
           startTime: toTimeInput(c.startTime),
           endDate: toDateInput(c.endTime),
           endTime: toTimeInput(c.endTime),
+          durationMinutes: String(c.duration || Math.round((new Date(c.endTime).getTime() - new Date(c.startTime).getTime()) / 60000)),
           type: c.type,
           isPublic: c.isPublic,
           maxParticipants: c.maxParticipants ? String(c.maxParticipants) : "",
@@ -112,6 +119,7 @@ function EditContestPage() {
             difficulty: p.problem.difficulty,
             points: p.points,
             bonus: p.bonusPoints,
+            questionTimeLimitMinutes: p.questionTimeLimitMinutes ?? null,
           }))
         setSelectedProblems(probs)
         setOriginalProblemIds(probs.map((p) => p.problemId))
@@ -133,10 +141,10 @@ function EditContestPage() {
   )
 
   const addProblem = (p: AdminProblem) =>
-    setSelectedProblems((prev) => [...prev, { problemId: p.id, title: p.title, difficulty: p.difficulty, points: 100, bonus: 0 }])
+    setSelectedProblems((prev) => [...prev, { problemId: p.id, title: p.title, difficulty: p.difficulty, points: 100, bonus: 0, questionTimeLimitMinutes: null }])
   const removeProblem = (problemId: string) =>
     setSelectedProblems((prev) => prev.filter((p) => p.problemId !== problemId))
-  const updatePoints = (problemId: string, field: "points" | "bonus", value: number) =>
+  const updatePoints = (problemId: string, field: "points" | "bonus" | "questionTimeLimitMinutes", value: number | null) =>
     setSelectedProblems((prev) => prev.map((p) => (p.problemId === problemId ? { ...p, [field]: value } : p)))
 
   const changeStatus = async (next: ContestStatus) => {
@@ -159,6 +167,8 @@ function EditContestPage() {
     if (!form.title.trim()) return toast.error("Title is required")
     if (!start || !end) return toast.error("Start and end date/time are required")
     if (end <= start) return toast.error("End time must be after start time")
+    const duration = Number(form.durationMinutes)
+    if (!Number.isInteger(duration) || duration < 5 || duration > 20160) return toast.error("Overall assessment time must be a whole number between 5 and 20160 minutes")
 
     setSaving(true)
     try {
@@ -168,7 +178,7 @@ function EditContestPage() {
         description: form.description,
         startTime: start.toISOString(),
         endTime: end.toISOString(),
-        duration: Math.round((end.getTime() - start.getTime()) / 60000),
+        duration,
         type: form.type,
         isPublic: form.isPublic,
         maxParticipants: form.maxParticipants ? Number(form.maxParticipants) : null,
@@ -192,6 +202,7 @@ function EditContestPage() {
             points: p.points,
             bonusPoints: p.bonus,
             orderIndex: index,
+            questionTimeLimitMinutes: p.questionTimeLimitMinutes,
           })
         } catch {
           // continue
@@ -359,6 +370,19 @@ function EditContestPage() {
                   </div>
                 </div>
 
+                <div className="max-w-sm space-y-2">
+                  <Label className="text-foreground">Overall assessment time (minutes)</Label>
+                  <Input
+                    type="number"
+                    min={5}
+                    max={20160}
+                    value={form.durationMinutes}
+                    onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })}
+                    className="border-input bg-background text-foreground"
+                  />
+                  <p className="text-xs text-muted-foreground">Global candidate cap. The schedule window and section timers can still end earlier.</p>
+                </div>
+
                 <div className="flex items-center gap-3 rounded-lg border border-border bg-background p-4">
                   <Switch checked={form.isPublic} onCheckedChange={(v) => setForm({ ...form, isPublic: v })} />
                   <div>
@@ -409,6 +433,10 @@ function EditContestPage() {
                           Bonus
                           <Input type="number" min={0} max={500} value={problem.bonus} onChange={(e) => updatePoints(problem.problemId, "bonus", Number(e.target.value))} className="h-8 w-20 border-input bg-card text-foreground" />
                         </label>
+                        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                          Time (min)
+                          <Input type="number" min={1} max={20160} placeholder="Default" value={problem.questionTimeLimitMinutes ?? ""} onChange={(e) => updatePoints(problem.problemId, "questionTimeLimitMinutes", e.target.value ? Number(e.target.value) : null)} className="h-8 w-24 border-input bg-card text-foreground" />
+                        </label>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => removeProblem(problem.problemId)}>
                           <X className="h-4 w-4" />
                         </Button>
@@ -454,6 +482,16 @@ function EditContestPage() {
                 </div>
               </CardContent>
             </Card>
+            <AssessmentSectionsBuilder
+              contestId={contestId}
+              initialMode={assessmentMode}
+              legacyProblems={selectedProblems.map((problem) => ({
+                problemId: problem.problemId,
+                points: problem.points,
+                bonus: problem.bonus,
+                questionTimeLimitMinutes: problem.questionTimeLimitMinutes,
+              }))}
+            />
           </div>
         </div>
       </main>

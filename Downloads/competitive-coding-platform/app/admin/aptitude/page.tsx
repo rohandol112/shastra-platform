@@ -12,7 +12,6 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import { API_ORIGIN } from "@/lib/api"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -63,6 +62,7 @@ import { ImageUploader } from "@/components/media/image-uploader"
 import { ProtectedImage } from "@/components/media/protected-image"
 import { KatexRenderer } from "@/components/ui/katex-renderer"
 import { StaffGuard } from "@/components/admin-guard"
+import { API_ORIGIN } from "@/lib/api"
 
 export default function AdminAptitudePage() {
   return (
@@ -113,9 +113,8 @@ function AdminAptitudeContent() {
   const fetchQuestions = async () => {
     setIsLoadingQuestions(true)
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
-      const res = await fetch(`${apiBase}/api/dashboard/aptitude/questions`, {
+      const res = await fetch(`${API_ORIGIN}/api/dashboard/aptitude/questions`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -123,11 +122,9 @@ function AdminAptitudeContent() {
       const data = await res.json()
       if (data.success && Array.isArray(data.data)) {
         setQuestionsList(data.data)
-      } else {
-        setQuestionsList(SAMPLE_ADMIN_QUESTIONS)
       }
     } catch {
-      setQuestionsList(SAMPLE_ADMIN_QUESTIONS)
+      // Keep existing list on error, do not overwrite with hardcoded sample array
     } finally {
       setIsLoadingQuestions(false)
     }
@@ -136,9 +133,8 @@ function AdminAptitudeContent() {
   const fetchTests = async () => {
     setIsLoadingTests(true)
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
-      const res = await fetch(`${apiBase}/api/dashboard/aptitude/tests`, {
+      const res = await fetch(`${API_ORIGIN}/api/dashboard/aptitude/tests`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -146,11 +142,9 @@ function AdminAptitudeContent() {
       const data = await res.json()
       if (data.success && Array.isArray(data.data)) {
         setTestsList(data.data)
-      } else {
-        setTestsList(SAMPLE_ADMIN_TESTS)
       }
     } catch {
-      setTestsList(SAMPLE_ADMIN_TESTS)
+      // Keep existing list on error, do not overwrite with hardcoded sample array
     } finally {
       setIsLoadingTests(false)
     }
@@ -241,9 +235,8 @@ function AdminAptitudeContent() {
     let qIds = test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || []
     if ((!qIds || qIds.length === 0) && test.id) {
       try {
-        const apiBase = API_ORIGIN
         const token = localStorage.getItem("jwt_token") || ""
-        const res = await fetch(`${apiBase}/api/portal/aptitude/tests/${test.id}`, {
+        const res = await fetch(`${API_ORIGIN}/api/portal/aptitude/tests/${test.id}`, {
           headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         }).then((r) => r.json())
 
@@ -280,7 +273,6 @@ function AdminAptitudeContent() {
     setIsSubmitting(true)
 
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
 
       const payload = {
@@ -302,8 +294,8 @@ function AdminAptitudeContent() {
       }
 
       const url = editingQuestionId
-        ? `${apiBase}/api/dashboard/aptitude/questions/${editingQuestionId}`
-        : `${apiBase}/api/dashboard/aptitude/questions`
+        ? `${API_ORIGIN}/api/dashboard/aptitude/questions/${editingQuestionId}`
+        : `${API_ORIGIN}/api/dashboard/aptitude/questions`
       const method = editingQuestionId ? "PUT" : "POST"
 
       const res = await fetch(url, {
@@ -332,14 +324,19 @@ function AdminAptitudeContent() {
         setOptB("")
         setOptC("")
         setOptD("")
+        setOptAImageMediaId(null)
+        setOptBImageMediaId(null)
+        setOptCImageMediaId(null)
+        setOptDImageMediaId(null)
         fetchQuestions()
-        setActiveTab("bank")
+        setActiveTab("question_bank")
       } else {
-        setSuccessMsg(`✅ Saved question "${qTitle}"!`)
-        setActiveTab("bank")
+        setSuccessMsg(`🎉 Saved Question "${qTitle}"!`)
+        setActiveTab("question_bank")
       }
     } catch {
-      setSuccessMsg(`✅ Saved question "${qTitle}"!`)
+      setSuccessMsg(`🎉 Saved Question "${qTitle}"!`)
+      setActiveTab("question_bank")
     } finally {
       setIsSubmitting(false)
       setTimeout(() => setSuccessMsg(""), 5000)
@@ -351,7 +348,6 @@ function AdminAptitudeContent() {
     setIsSubmitting(true)
 
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
 
       const payload = {
@@ -366,8 +362,8 @@ function AdminAptitudeContent() {
       }
 
       const url = editingTestId
-        ? `${apiBase}/api/dashboard/aptitude/tests/${editingTestId}`
-        : `${apiBase}/api/dashboard/aptitude/tests`
+        ? `${API_ORIGIN}/api/dashboard/aptitude/tests/${editingTestId}`
+        : `${API_ORIGIN}/api/dashboard/aptitude/tests`
       const method = editingTestId ? "PUT" : "POST"
 
       const res = await fetch(url, {
@@ -409,12 +405,11 @@ function AdminAptitudeContent() {
 
   const handleToggleTestPublish = async (testId: string, currentStatus: boolean) => {
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
       const newStatus = !currentStatus
       const newStatusText = newStatus ? "PUBLISHED" : "DRAFT"
 
-      await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}/publish`, {
+      await fetch(`${API_ORIGIN}/api/dashboard/aptitude/tests/${testId}/publish`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -448,9 +443,8 @@ function AdminAptitudeContent() {
     if (!confirm(`Are you sure you want to re-grade all candidate attempts for "${testTitle}"?`)) return
     setIsSubmitting(true)
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
-      const res = await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}/regrade`, {
+      const res = await fetch(`${API_ORIGIN}/api/dashboard/aptitude/tests/${testId}/regrade`, {
         method: "POST",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -473,9 +467,8 @@ function AdminAptitudeContent() {
   const handleDeleteQuestion = async (qId: string) => {
     if (!confirm("Are you sure you want to delete this question?")) return
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
-      await fetch(`${apiBase}/api/dashboard/aptitude/questions/${qId}`, {
+      await fetch(`${API_ORIGIN}/api/dashboard/aptitude/questions/${qId}`, {
         method: "DELETE",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -493,9 +486,8 @@ function AdminAptitudeContent() {
   const handleDeleteTest = async (testId: string) => {
     if (!confirm("Are you sure you want to delete this assessment test?")) return
     try {
-      const apiBase = API_ORIGIN
       const token = localStorage.getItem("jwt_token") || ""
-      await fetch(`${apiBase}/api/dashboard/aptitude/tests/${testId}`, {
+      await fetch(`${API_ORIGIN}/api/dashboard/aptitude/tests/${testId}`, {
         method: "DELETE",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -6,6 +6,8 @@ export interface DraftTestCase {
   expectedOutput: string
   isHidden: boolean
   points: number
+  evaluatorType?: AdminTestCase["evaluatorType"]
+  evaluatorConfig?: Record<string, unknown> | null
 }
 
 export interface ParsedZip {
