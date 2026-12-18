@@ -53,6 +53,7 @@ interface CodeEditorProps {
   onSubmit: () => void
   isRunning?: boolean
   isSubmitting?: boolean
+  readOnly?: boolean
 }
 
 export function CodeEditor({
@@ -65,6 +66,7 @@ export function CodeEditor({
   onSubmit,
   isRunning,
   isSubmitting,
+  readOnly = false,
 }: CodeEditorProps) {
   const [fontSize, setFontSize] = useState(14)
   const [customOpen, setCustomOpen] = useState(false)
@@ -72,7 +74,7 @@ export function CodeEditor({
 
   const lineCount = code.split("\n").length
   const currentLang = LANGUAGES.find((l) => l.value === language)
-  const busy = isRunning || isSubmitting
+  const busy = isRunning || isSubmitting || readOnly
 
   const runWithInput = () => {
     onRun(customOpen && customInput.trim() !== "" ? customInput : undefined)
@@ -103,8 +105,9 @@ export function CodeEditor({
           },
         },
       ]),
+      EditorView.editable.of(!readOnly),
     ],
-    [language, fontSize],
+    [language, fontSize, readOnly],
   )
 
   return (
@@ -112,7 +115,7 @@ export function CodeEditor({
       {/* Toolbar */}
       <div className="flex items-center justify-between border-b border-border/50 bg-card/50 px-2 py-2 sm:px-4">
         <div className="flex items-center gap-3">
-          <Select value={language} onValueChange={onLanguageChange}>
+          <Select value={language} onValueChange={onLanguageChange} disabled={readOnly}>
             <SelectTrigger className="h-9 w-[120px] border-border/50 bg-background/50 text-foreground sm:w-[140px]">
               <SelectValue />
             </SelectTrigger>
@@ -144,6 +147,7 @@ export function CodeEditor({
               variant="ghost"
               size="icon"
               onClick={onReset}
+              disabled={readOnly}
               className="h-9 w-9 text-muted-foreground hover:text-foreground"
               aria-label="Reset code to template"
               title="Reset code to template"
@@ -179,6 +183,7 @@ export function CodeEditor({
             highlightActiveLineGutter: true,
             tabSize: 4,
           }}
+          readOnly={readOnly}
           className="h-full text-sm"
         />
       </div>
@@ -188,6 +193,7 @@ export function CodeEditor({
         <button
           type="button"
           onClick={() => setCustomOpen(!customOpen)}
+          disabled={readOnly}
           className="flex w-full items-center justify-between px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <span className="flex items-center gap-2">
@@ -201,6 +207,7 @@ export function CodeEditor({
             <Textarea
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
+              disabled={readOnly}
               placeholder="stdin for Run — leave empty to use the first sample test case"
               rows={3}
               className="border-border/50 bg-background/50 font-mono text-sm text-foreground"

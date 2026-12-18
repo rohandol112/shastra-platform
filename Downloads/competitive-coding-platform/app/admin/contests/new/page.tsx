@@ -78,6 +78,7 @@ function CreateContestPage() {
     startTime: "",
     endDate: "",
     endTime: "",
+    durationMinutes: "120",
     type: "PUBLIC" as ContestType,
     isPublic: true,
   })
@@ -172,6 +173,8 @@ function CreateContestPage() {
     if (!logistics.description.trim()) return "Description is required"
     if (!start || !end) return "Start and end date/time are required"
     if (end <= start) return "End time must be after start time"
+    const duration = Number(logistics.durationMinutes)
+    if (!Number.isInteger(duration) || duration < 5 || duration > 20160) return "Overall assessment time must be a whole number between 5 and 20160 minutes"
     if (activeKinds.length === 0) return "Turn on at least one section"
     for (const k of activeKinds) {
       const d = durations[k].trim()
@@ -214,8 +217,6 @@ function CreateContestPage() {
     }
 
     const { start, end } = getDates()
-    const durationMin = Math.round((end!.getTime() - start!.getTime()) / 60000)
-
     setIsSubmitting(true)
     try {
       setProgress("Creating contest...")
@@ -225,7 +226,7 @@ function CreateContestPage() {
         description: logistics.description,
         startTime: start!.toISOString(),
         endTime: end!.toISOString(),
-        duration: durationMin,
+        duration: Number(logistics.durationMinutes),
         type: logistics.type,
         rules: rules || undefined,
         isPublic: logistics.isPublic,
@@ -403,6 +404,19 @@ function CreateContestPage() {
                         className="border-input bg-background text-foreground"
                       />
                     </div>
+                  </div>
+
+                  <div className="max-w-sm space-y-2">
+                    <Label className="text-foreground">Overall assessment time (minutes)</Label>
+                    <Input
+                      type="number"
+                      min={5}
+                      max={20160}
+                      value={logistics.durationMinutes}
+                      onChange={(e) => setLogistics({ ...logistics, durationMinutes: e.target.value })}
+                      className="border-input bg-background text-foreground"
+                    />
+                    <p className="text-xs text-muted-foreground">Global candidate cap. The schedule window and section timers can still end earlier.</p>
                   </div>
 
                   <div className="space-y-2">
@@ -759,6 +773,7 @@ function CreateContestPage() {
                         : "—"
                     }
                   />
+                  <ReviewRow label="Overall time" value={`${logistics.durationMinutes || "—"} minutes`} />
                   <ReviewRow label="Type" value={logistics.type} />
 
                   <div className="flex gap-3">

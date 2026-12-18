@@ -8,9 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Brain, Clock, Award, ArrowRight, Sparkles, BookOpen } from "lucide-react"
-
-import { AuthGuard } from "@/components/admin-guard"
 import { API_ORIGIN } from "@/lib/api"
+import { AuthGuard } from "@/components/admin-guard"
 
 interface AptitudeTest {
   id: string

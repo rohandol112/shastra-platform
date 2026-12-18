@@ -18,24 +18,24 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { LiveTimer } from "@/components/contest/live-timer"
-import { MiniLeaderboard } from "@/components/contest/mini-leaderboard"
 import { ProblemPanel } from "@/components/workspace/problem-panel"
 import { CodeEditor } from "@/components/workspace/code-editor"
 import { ResultDrawer } from "@/components/workspace/result-drawer"
+import { AssessmentArena } from "@/components/assessment/assessment-arena"
 import { ArrowLeft, Check, Trophy, Clock, Loader2, LayoutGrid } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useContestStore } from "@/lib/stores/contest-store"
 import { useWorkspaceStore } from "@/lib/stores/workspace-store"
 import { useAuthStore } from "@/lib/stores/auth-store"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { problemsApi, submissionsApi, examApi, type ProblemDetail, type SubmissionSummary } from "@/lib/api"
+import { contestsApi, problemsApi, submissionsApi, examApi, type ProblemDetail, type SubmissionSummary } from "@/lib/api"
 
 export default function ContestArena() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
 
-  const { detail: contest, detailLoading, detailError, fetchContest, leaderboard, fetchLeaderboard } =
+  const { detail: contest, detailLoading, detailError, fetchContest } =
     useContestStore()
   const token = useAuthStore((s) => s.token)
   const user = useAuthStore((s) => s.user)
@@ -64,6 +64,7 @@ export default function ContestArena() {
   const [solvedProblems, setSolvedProblems] = useState<Set<string>>(new Set())
   const [mySubmissions, setMySubmissions] = useState<SubmissionSummary[]>([])
   const [splitPosition, setSplitPosition] = useState(45)
+  const [assessmentPaperAvailable, setAssessmentPaperAvailable] = useState<boolean | null>(null)
   const isMobile = useIsMobile()
 
   const drafts = useWorkspaceStore((s) => s.drafts)
@@ -105,6 +106,26 @@ export default function ContestArena() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, contest, contestIsLive])
 
+  // Contests without sections continue to use the legacy coding arena. For a
+  // configured assessment, resolve the access-controlled paper before the
+  // page chooses which workspace to render.
+  useEffect(() => {
+    if (!hydrated || !contest?.id || !token || !contest.isRegistered || !contestIsLive) {
+      setAssessmentPaperAvailable(null)
+      return
+    }
+    let active = true
+    setAssessmentPaperAvailable(null)
+    contestsApi.paper(contest.id)
+      .then((paper) => { if (active) setAssessmentPaperAvailable(paper.sections.length > 0) })
+      .catch((err) => {
+        if (!active) return
+        setAssessmentPaperAvailable(false)
+        toast.error(err instanceof Error ? err.message : "Could not load assessment sections; using coding arena")
+      })
+    return () => { active = false }
+  }, [hydrated, contest?.id, contest?.isRegistered, token, contestIsLive])
+
   const contestProblems = useMemo(
     () => (contest?.problems ?? []).slice().sort((a, b) => a.orderIndex - b.orderIndex),
     [contest]
@@ -127,15 +148,6 @@ export default function ContestArena() {
       .catch(() => toast.error("Failed to load problem"))
       .finally(() => setProblemLoading(false))
   }, [activeSlug, problemCache])
-
-  // Poll leaderboard while the contest is running
-  useEffect(() => {
-    if (!contest?.id || contest.status !== "RUNNING") return
-    fetchLeaderboard(contest.id)
-    const interval = setInterval(() => fetchLeaderboard(contest.id), 30_000)
-    return () => clearInterval(interval)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contest?.id, contest?.status])
 
   // Load my contest submissions (to mark solved problems)
   const loadMySubmissions = useCallback(async () => {
@@ -188,7 +200,6 @@ export default function ContestArena() {
       if (verdict.status === "ACCEPTED") {
         setSolvedProblems((prev) => new Set(prev).add(activeSlug))
         toast.success(`${activeContestProblem?.title ?? "Problem"} accepted! 🎉`)
-        fetchLeaderboard(contest.id)
       }
       loadMySubmissions()
     }
@@ -313,14 +324,17 @@ export default function ContestArena() {
     )
   }
 
-  const currentLeaderboardEntries = leaderboard.map((entry) => ({
-    rank: entry.rank,
-    userId: entry.user.id,
-    username: entry.user.username,
-    score: entry.score,
-    problemsSolved: entry.problemsSolved,
-    totalTime: "",
-  }))
+  if (assessmentPaperAvailable === null) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  if (assessmentPaperAvailable) {
+    return <AssessmentArena contest={contest} />
+  }
 
   return (
     <div className="flex h-screen flex-col bg-background">
@@ -495,10 +509,6 @@ export default function ContestArena() {
           <ResultDrawer isOpen={resultOpen} onClose={closeResult} result={result} />
         </div>
 
-        {/* Mini Leaderboard (desktop only — takes too much space on phones) */}
-        {!isMobile && currentLeaderboardEntries.length > 0 && (
-          <MiniLeaderboard entries={currentLeaderboardEntries} currentUserId={user?.id} />
-        )}
       </div>
     </div>
   )

@@ -1,0 +1,19 @@
+# Consolidated backend runtime files
+backend/node_modules/
+backend/dist/
+backend/coverage/
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/tmp/
+# TEMP LOCAL PRACTICE BANK: remove backend/tmp/shastra-practice-bank/ and this rule before committing.
+backend/tmp/shastra-practice-bank/
+
+# Local Playwright CLI session artifacts
+.playwright-cli/
+
+# Frontend runtime files (the frontend also has its own ignore rules)
+Downloads/competitive-coding-platform/node_modules/
+Downloads/competitive-coding-platform/.next/
+Downloads/competitive-coding-platform/.env*
+!Downloads/competitive-coding-platform/.env.example

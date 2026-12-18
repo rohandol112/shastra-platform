@@ -40,6 +40,7 @@ import {
 } from "@/lib/api"
 import { useAuthStore, canGenerateTestCases } from "@/lib/stores/auth-store"
 import { LANGUAGES } from "@/lib/stores/workspace-store"
+import { ProblemAssessmentFields, type ProblemAssessmentValues } from "@/components/admin/problem-assessment-fields"
 import { parseTestCaseZip, uploadTestCasesInChunks } from "@/lib/testcase-zip"
 
 export default function EditProblemPageWrapper() {
@@ -72,6 +73,15 @@ function EditProblemPage() {
     timeLimit: 1000,
     memoryLimit: 262144,
     isPublic: false,
+    assessment: {
+      type: "STANDARD" as ProblemAssessmentValues["type"],
+      aiSubtype: null,
+      aiEnabled: false,
+      aiTokenBudget: 4000,
+      aiSystemPrompt: "",
+      aiAllowedFullCode: false,
+      starterCode: "",
+    } as ProblemAssessmentValues,
   })
   const [newTag, setNewTag] = useState("")
   const [examples, setExamples] = useState<EditableExample[]>([])
@@ -98,6 +108,15 @@ function EditProblemPage() {
           timeLimit: p.timeLimit,
           memoryLimit: p.memoryLimit,
           isPublic: p.isPublic,
+          assessment: {
+            type: p.type || "STANDARD",
+            aiSubtype: p.aiSubtype || null,
+            aiEnabled: p.aiEnabled ?? false,
+            aiTokenBudget: p.aiTokenBudget ?? 4000,
+            aiSystemPrompt: p.aiSystemPrompt ?? "",
+            aiAllowedFullCode: p.aiAllowedFullCode ?? false,
+            starterCode: p.starterCode && typeof p.starterCode === "object" ? p.starterCode : (p.starterCode || ""),
+          },
         })
         setExamples(
           (p.examples ?? []).map((ex) => ({
@@ -132,6 +151,13 @@ function EditProblemPage() {
         timeLimit: form.timeLimit,
         memoryLimit: form.memoryLimit,
         isPublic: form.isPublic,
+        type: form.assessment.type,
+        aiSubtype: form.assessment.aiSubtype,
+        aiEnabled: form.assessment.aiEnabled,
+        aiTokenBudget: form.assessment.aiTokenBudget,
+        aiSystemPrompt: form.assessment.aiSystemPrompt || null,
+        aiAllowedFullCode: form.assessment.aiAllowedFullCode,
+        starterCode: form.assessment.starterCode || null,
         examples: examples
           .filter((ex) => ex.input.trim() || ex.output.trim())
           .map((ex) => ({ input: ex.input, output: ex.output, explanation: ex.explanation.trim() || undefined })),
@@ -341,6 +367,11 @@ function EditProblemPage() {
                 </div>
               </CardContent>
             </Card>
+
+            <ProblemAssessmentFields
+              value={form.assessment}
+              onChange={(assessment) => setForm({ ...form, assessment })}
+            />
 
             {/* Statement */}
             <Card className="border-border bg-card">
@@ -835,27 +866,36 @@ function TestCaseManager({
   flushRef: React.MutableRefObject<(() => Promise<boolean>) | null>
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<{ input: string; expectedOutput: string; isHidden: boolean; points: number }>({
+  const [draft, setDraft] = useState<{
+    input: string
+    expectedOutput: string
+    isHidden: boolean
+    points: number
+    evaluatorType: AdminTestCase["evaluatorType"]
+    evaluatorConfigText: string
+  }>({
     input: "",
     expectedOutput: "",
     isHidden: true,
     points: 10,
+    evaluatorType: "EXACT_MATCH",
+    evaluatorConfigText: "",
   })
   const [busy, setBusy] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [newTc, setNewTc] = useState({ input: "", expectedOutput: "", isHidden: true, points: 10 })
+  const [newTc, setNewTc] = useState({ input: "", expectedOutput: "", isHidden: true, points: 10, evaluatorType: "EXACT_MATCH" as AdminTestCase["evaluatorType"], evaluatorConfigText: "" })
 
   const startEdit = (tc: AdminTestCase) => {
     setEditingId(tc.id)
-    setDraft({ input: tc.input, expectedOutput: tc.expectedOutput, isHidden: tc.isHidden, points: tc.points })
+    setDraft({ input: tc.input, expectedOutput: tc.expectedOutput, isHidden: tc.isHidden, points: tc.points, evaluatorType: tc.evaluatorType || "EXACT_MATCH", evaluatorConfigText: tc.evaluatorConfig ? JSON.stringify(tc.evaluatorConfig) : "" })
   }
 
   const saveEdit = async (): Promise<boolean> => {
     if (!editingId) return true
     setBusy(true)
     try {
-      const updated = await adminApi.updateTestCase(editingId, draft)
+      const updated = await adminApi.updateTestCase(editingId, { input: draft.input, expectedOutput: draft.expectedOutput, isHidden: draft.isHidden, points: draft.points, evaluatorType: draft.evaluatorType, evaluatorConfig: parseEvaluatorConfig(draft.evaluatorConfigText) })
       setTestCases((prev) => prev.map((tc) => (tc.id === editingId ? { ...tc, ...updated } : tc)))
       setEditingId(null)
       toast.success("Test case updated — live immediately")
@@ -935,11 +975,16 @@ function TestCaseManager({
     setBusy(true)
     try {
       const created = await adminApi.addTestCase(problemId, {
-        ...newTc,
+        input: newTc.input,
+        expectedOutput: newTc.expectedOutput,
+        isHidden: newTc.isHidden,
+        points: newTc.points,
+        evaluatorType: newTc.evaluatorType,
+        evaluatorConfig: parseEvaluatorConfig(newTc.evaluatorConfigText),
         orderIndex: nextOrderIndex(),
       })
       setTestCases((prev) => [...prev, created])
-      setNewTc({ input: "", expectedOutput: "", isHidden: true, points: 10 })
+      setNewTc({ input: "", expectedOutput: "", isHidden: true, points: 10, evaluatorType: "EXACT_MATCH", evaluatorConfigText: "" })
       setAdding(false)
       toast.success("Test case added — live immediately")
       return true
@@ -951,6 +996,10 @@ function TestCaseManager({
     }
   }
 
+  const parseEvaluatorConfig = (value: string) => {
+    if (!value.trim()) return null
+    try { return JSON.parse(value) as Record<string, unknown> } catch { return { pattern: value } }
+  }
   useEffect(() => {
     flushRef.current = async () => {
       let saved = await saveEdit()
@@ -1028,6 +1077,10 @@ function TestCaseManager({
                     </label>
                   </div>
                 </div>
+                <div className="mb-3 grid gap-3 sm:grid-cols-[180px_1fr]">
+                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Evaluator</Label><Select value={newTc.evaluatorType} onValueChange={(value) => setNewTc({ ...newTc, evaluatorType: value as AdminTestCase["evaluatorType"] })}><SelectTrigger className="h-8 border-input bg-card text-xs text-foreground"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="EXACT_MATCH">Exact match</SelectItem><SelectItem value="NORMALIZED_EXACT_MATCH">Normalized exact</SelectItem><SelectItem value="REGEX">Regex</SelectItem><SelectItem value="JSON">JSON values</SelectItem><SelectItem value="NUMERIC">Numeric tolerance</SelectItem></SelectContent></Select></div>
+                  <div className="space-y-1"><Label className="text-xs text-muted-foreground">Evaluator config (JSON or pattern)</Label><Input value={newTc.evaluatorConfigText} onChange={(event) => setNewTc({ ...newTc, evaluatorConfigText: event.target.value })} placeholder='e.g. {"tolerance": 0.01} or ^answer:' className="h-8 border-input bg-card font-mono text-xs text-foreground" /></div>
+                </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Textarea
                     value={newTc.input}
@@ -1088,6 +1141,10 @@ function TestCaseManager({
                           </label>
                         </div>
                       </div>
+                      <div className="mb-3 grid gap-3 sm:grid-cols-[180px_1fr]">
+                        <div className="space-y-1"><Label className="text-xs text-muted-foreground">Evaluator</Label><Select value={draft.evaluatorType} onValueChange={(value) => setDraft({ ...draft, evaluatorType: value as AdminTestCase["evaluatorType"] })}><SelectTrigger className="h-8 border-input bg-card text-xs text-foreground"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="EXACT_MATCH">Exact match</SelectItem><SelectItem value="NORMALIZED_EXACT_MATCH">Normalized exact</SelectItem><SelectItem value="REGEX">Regex</SelectItem><SelectItem value="JSON">JSON values</SelectItem><SelectItem value="NUMERIC">Numeric tolerance</SelectItem></SelectContent></Select></div>
+                        <div className="space-y-1"><Label className="text-xs text-muted-foreground">Evaluator config (JSON or pattern)</Label><Input value={draft.evaluatorConfigText} onChange={(event) => setDraft({ ...draft, evaluatorConfigText: event.target.value })} placeholder='e.g. {"tolerance": 0.01} or ^answer:' className="h-8 border-input bg-card font-mono text-xs text-foreground" /></div>
+                      </div>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <Textarea
                           value={draft.input}
@@ -1144,6 +1201,7 @@ function TestCaseManager({
                             </Badge>
                           </button>
                           <span className="text-xs text-muted-foreground">{tc.points} pts</span>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">{(tc.evaluatorType || "EXACT_MATCH").replace(/_/g, " ")}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(tc)}>

@@ -23,9 +23,9 @@ import {
   Loader2,
 } from "lucide-react"
 import { useAptitudeStore } from "@/lib/stores/aptitude-store"
-import { API_ORIGIN } from "@/lib/api"
 import { KatexRenderer } from "@/components/ui/katex-renderer"
 import { ProtectedImage } from "@/components/media/protected-image"
+import { API_ORIGIN } from "@/lib/api"
 
 interface SampleQuestionType {
   id: string
@@ -131,9 +131,8 @@ export default function AptitudeExamPortal({ params }: { params: Promise<{ id: s
     if (!mounted || !testId) return
     setIsLoadingTest(true)
     const token = localStorage.getItem("jwt_token") || ""
-    const apiBase = API_ORIGIN
 
-    fetch(`${apiBase}/api/portal/aptitude/tests/${testId}`, {
+    fetch(`${API_ORIGIN}/api/portal/aptitude/tests/${testId}`, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },

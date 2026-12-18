@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/button"
 import { ProblemPanel } from "@/components/workspace/problem-panel"
 import { CodeEditor } from "@/components/workspace/code-editor"
 import { ResultDrawer } from "@/components/workspace/result-drawer"
-import { ArrowLeft, Maximize2, Minimize2, Layout, Loader2 } from "lucide-react"
+import { AiAssistantPanel } from "@/components/assessment/ai-assistant-panel"
+import { PromptWorkspace } from "@/components/assessment/prompt-workspace"
+import { ArrowLeft, Bot, Maximize2, Minimize2, Layout, Loader2 } from "lucide-react"
 import { useProblemStore } from "@/lib/stores/problem-store"
-import { useWorkspaceStore } from "@/lib/stores/workspace-store"
+import { LANGUAGES, useWorkspaceStore } from "@/lib/stores/workspace-store"
 import { useAuthStore } from "@/lib/stores/auth-store"
 import { AuthGuard } from "@/components/admin-guard"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -55,6 +57,7 @@ function ProblemWorkspace() {
   const [splitPosition, setSplitPosition] = useState(45)
   const isMobile = useIsMobile()
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(true)
   const [mySubmissions, setMySubmissions] = useState<SubmissionSummary[]>([])
   const [submissionsLoading, setSubmissionsLoading] = useState(false)
 
@@ -68,6 +71,45 @@ function ProblemWorkspace() {
   const drafts = useWorkspaceStore((s) => s.drafts)
   const code = getCode(slug)
   void drafts
+  const isPromptProblem = problem?.type === "PROMPT_ENGINEERING"
+  const isAiAssistedProblem = problem?.type === "AI_ASSISTED"
+
+  useEffect(() => {
+    setAssistantOpen(true)
+    setSplitPosition(isAiAssistedProblem ? 32 : 45)
+  }, [problem?.id, isAiAssistedProblem])
+
+  // Standalone problem pages share the persisted workspace store with the
+  // legacy editor, so its last-used language can otherwise make every new
+  // AI-assisted problem open as Python. Prefer the problem's supplied starter
+  // language (and seed the corresponding code once) when the page changes.
+  useEffect(() => {
+    if (!problem || isPromptProblem) return
+    const starter = problem.starterCode
+    const starterRecord = starter && typeof starter === "object" ? starter : null
+    const languageFromStarter = starterRecord
+      ? Object.keys(starterRecord).find((value) => LANGUAGES.some((candidate) => candidate.value === value))
+      : null
+    const languageFromTag = problem.tags
+      ?.map((tag) => tag.toLowerCase())
+      .map((tag) => LANGUAGES.find((candidate) => tag === candidate.value || tag === candidate.label.toLowerCase()))
+      .find(Boolean)?.value
+    // A single starter string is intentionally language-neutral. Seed it into
+    // the candidate's active language; a language map prefers its first
+    // supported entry and can therefore be imported for every Judge0 language.
+    const preferredLanguage = languageFromStarter || languageFromTag || language
+
+    setLanguage(preferredLanguage)
+    const initialCode = starterRecord?.[preferredLanguage] ?? (typeof starter === "string" ? starter : null)
+    if (typeof initialCode === "string" && initialCode.trim()) {
+      const existingDraft = useWorkspaceStore.getState().drafts[`${problem.slug}:${preferredLanguage}`]
+      if (!existingDraft) setCode(problem.slug, initialCode)
+    }
+  // Re-run only when the problem changes. If `language` were a dependency,
+  // selecting another language from a multi-language starter map would snap
+  // the editor back to the map's first entry.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problem?.id, problem?.slug, isPromptProblem, setCode, setLanguage])
 
   useEffect(() => {
     if (hydrated) fetchProblem(slug)
@@ -184,7 +226,7 @@ function ProblemWorkspace() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setSplitPosition(50)}
+            onClick={() => setSplitPosition(isAiAssistedProblem ? 32 : 45)}
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
             aria-label="Reset layout"
           >
@@ -244,25 +286,55 @@ function ProblemWorkspace() {
           <div className="absolute inset-y-0 -left-1 -right-1" />
         </div>
 
-        {/* Code Editor */}
+        {/* Type-specific workspace. Prompt questions should never open as a
+            Python editor, and AI-assisted coding keeps the assistant visible
+            beside the editor on the standalone practice route as well as in
+            the assessment arena. */}
         <div
           className="relative flex-1 overflow-hidden"
           style={isMobile ? undefined : { width: `${100 - splitPosition}%` }}
         >
-          <CodeEditor
-            code={code}
-            language={language}
-            onCodeChange={(next) => setCode(slug, next)}
-            onLanguageChange={setLanguage}
-            onReset={() => resetCode(slug)}
-            onRun={handleRun}
-            onSubmit={handleSubmit}
-            isRunning={isRunning}
-            isSubmitting={isSubmitting}
-          />
+          {isPromptProblem ? (
+            <PromptWorkspace problem={problem} />
+          ) : (
+            <div className={isAiAssistedProblem
+              ? "flex h-full min-h-0 flex-col overflow-y-auto md:flex-row md:overflow-hidden"
+              : "flex h-full min-h-0 flex-col overflow-hidden"}>
+              <div className={isAiAssistedProblem
+                ? "h-[55vh] min-h-[420px] shrink-0 overflow-hidden md:h-full md:min-h-0 md:flex-1"
+                : "min-h-0 flex-1 overflow-hidden"}>
+                <CodeEditor
+                  code={code}
+                  language={language}
+                  onCodeChange={(next) => setCode(slug, next)}
+                  onLanguageChange={setLanguage}
+                  onReset={() => resetCode(slug)}
+                  onRun={handleRun}
+                  onSubmit={handleSubmit}
+                  isRunning={isRunning}
+                  isSubmitting={isSubmitting}
+                />
+              </div>
 
-          {/* Result Drawer */}
-          <ResultDrawer isOpen={resultOpen} onClose={closeResult} result={result} />
+              {isAiAssistedProblem && (
+                assistantOpen ? (
+                  <div className="min-h-[360px] shrink-0 overflow-hidden border-t border-border/50 p-3 md:h-full md:min-h-0 md:w-[40%] md:min-w-[340px] md:max-w-[520px] md:border-l md:border-t-0">
+                    <AiAssistantPanel problem={problem} currentCode={code} onCollapse={() => setAssistantOpen(false)} />
+                  </div>
+                ) : (
+                  <div className="min-h-[72px] shrink-0 overflow-hidden border-t border-border/50 p-2 md:h-full md:min-h-0 md:w-12 md:border-l md:border-t-0">
+                    <button type="button" onClick={() => setAssistantOpen(true)} aria-label="Show AI assistant" className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/[0.08] text-violet-300 transition-colors hover:border-violet-400/60 hover:bg-violet-500/15">
+                      <Bot className="h-4 w-4" />
+                      <span className="text-[10px] font-medium md:[writing-mode:vertical-rl]">AI assistant</span>
+                    </button>
+                  </div>
+                )
+              )}
+
+              {/* Result Drawer */}
+              <ResultDrawer isOpen={resultOpen} onClose={closeResult} result={result} />
+            </div>
+          )}
         </div>
       </div>
     </div>
