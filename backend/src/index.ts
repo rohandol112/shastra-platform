@@ -76,7 +76,7 @@ app.get('/', (c) =>
 );
 
 // Liveness: process is up
-app.get('/health', (c) => c.json({ status: 'OK', message: 'Server is running' }));
+app.get('/health', (c) => c.json({ status: 'OK', message: 'Server is running', version: 'deploy-test-1' }));
 
 // Readiness: database actually reachable
 app.get('/health/ready', async (c) => {
