@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { apiErrorMessage } from "@/lib/api";
 import { mediaApi, uploadApi } from "@/modules/media/api";
 import { AlertCircle, CheckCircle2, ImageIcon, Loader2, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { ProtectedImage } from "./ProtectedImage";
 
@@ -26,22 +26,19 @@ export function ImageUploader({
   className = "",
 }: ImageUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const sourceUrl = currentMediaId ? mediaApi.url(currentMediaId) : currentImageUrl || null;
+  const [lastSourceUrl, setLastSourceUrl] = useState(sourceUrl);
+  const [previewUrl, setPreviewUrl] = useState(sourceUrl);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (currentMediaId) {
-      setPreviewUrl(mediaApi.url(currentMediaId));
-    } else if (currentImageUrl) {
-      setPreviewUrl(currentImageUrl);
-    } else {
-      setPreviewUrl(null);
-    }
-  }, [currentMediaId, currentImageUrl]);
+  if (lastSourceUrl !== sourceUrl) {
+    setLastSourceUrl(sourceUrl);
+    setPreviewUrl(sourceUrl);
+  }
 
   const processFile = async (file: File) => {
     setErrorMsg(null);

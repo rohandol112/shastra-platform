@@ -60,6 +60,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import type { AdminAptitudeTest, AdminQuestionBankItem } from "@/modules/aptitude/types";
 import { ImageUploader } from "@/modules/media/ImageUploader";
 import { ProtectedImage } from "@/modules/media/ProtectedImage";
 import {
@@ -94,7 +95,7 @@ export function AdminAptitudePage() {
   const navigate = useNavigate();
   const questionsQuery = useAdminAptitudeQuestions();
   const testsQuery = useAdminAptitudeTests();
-  const questionsList: any[] = questionsQuery.data ?? [];
+  const questionsList: AdminQuestionBankItem[] = questionsQuery.data ?? [];
   const testsList = testsQuery.data ?? [];
   const saveQuestion = useSaveAptitudeQuestion();
   const saveTest = useSaveAptitudeTest();
@@ -114,7 +115,7 @@ export function AdminAptitudePage() {
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
 
   // Preview Dialog State
-  const [previewQuestion, setPreviewQuestion] = useState<any | null>(null);
+  const [previewQuestion, setPreviewQuestion] = useState<AdminQuestionBankItem | null>(null);
 
   // Question Form State
   const [qTitle, setQTitle] = useState("");
@@ -159,7 +160,7 @@ export function AdminAptitudePage() {
     }
   };
 
-  const handleEditQuestionClick = (q: any) => {
+  const handleEditQuestionClick = (q: AdminQuestionBankItem) => {
     setEditingQuestionId(q.id);
     setQTitle(q.title || "");
     setQText(q.questionText || "");
@@ -180,14 +181,14 @@ export function AdminAptitudePage() {
       setOptBImageMediaId(q.options[1]?.imageMediaId || null);
       setOptCImageMediaId(q.options[2]?.imageMediaId || null);
       setOptDImageMediaId(q.options[3]?.imageMediaId || null);
-      const correctOpt = q.options.find((o: any) => o.isCorrect);
+      const correctOpt = q.options.find((o) => o.isCorrect);
       if (correctOpt) setCorrectKey(correctOpt.optionKey);
     }
 
     setActiveTab("question");
   };
 
-  const handleEditTestClick = async (test: any) => {
+  const handleEditTestClick = async (test: AdminAptitudeTest) => {
     setEditingTestId(test.id);
     setTestTitle(test.title || "");
     setTestSlug(test.slug || "");
@@ -198,7 +199,7 @@ export function AdminAptitudePage() {
     setAllowRetake(Boolean(test.allowRetake));
     setMaxAttempts((test.maxAttempts || 1).toString());
 
-    let qIds = test.questionIds || test.questions?.map((q: any) => q.questionId || q.id) || [];
+    let qIds = test.questionIds || test.questions?.map((q) => q.questionId || q.id) || [];
     if ((!qIds || qIds.length === 0) && test.id) {
       try {
         const detail = await aptitudeApi.test(test.id);
@@ -415,14 +416,14 @@ export function AdminAptitudePage() {
       return (
         q.title.toLowerCase().includes(term) ||
         q.questionText.toLowerCase().includes(term) ||
-        q.category.toLowerCase().includes(term)
+        q.category?.toLowerCase().includes(term)
       );
     });
 
   // Selected questions ordered
   const selectedQuestionObjects = selectedQuestionIds
     .map((id) => questionsList.find((q) => q.id === id))
-    .filter(Boolean);
+    .filter((q) => q !== undefined);
 
   const totalTestPoints = selectedQuestionObjects.reduce((sum, q) => sum + (q.points || 10), 0);
 
@@ -1506,7 +1507,7 @@ export function AdminAptitudePage() {
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-3">
-                  {previewQuestion.options?.map((opt: any) => (
+                  {previewQuestion.options?.map((opt) => (
                     <div
                       key={opt.optionKey}
                       className={`p-3 rounded-xl border text-xs font-semibold flex flex-col gap-2 ${opt.isCorrect ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-400" : "bg-card/40 border-border/40"}`}

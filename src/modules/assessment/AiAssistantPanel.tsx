@@ -1,5 +1,5 @@
 import { aiApi } from "@/modules/assessment/api";
-import type { AiMessage, AssessmentProblem } from "@/modules/assessment/types";
+import type { AiMessage, AiSession, AssessmentProblem } from "@/modules/assessment/types";
 import {
   AlertCircle,
   AlertTriangle,
@@ -81,20 +81,26 @@ export function AiAssistantPanel({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const syncSession = useCallback(async () => {
-    const session = await aiApi.session({ problemId: problem.id, contestId, attemptId });
+  const fetchSession = useCallback(
+    () => aiApi.session({ problemId: problem.id, contestId, attemptId }),
+    [problem.id, contestId, attemptId],
+  );
+
+  const showSession = useCallback((session: AiSession) => {
     setSessionId(session.sessionId);
     setMessages(session.messages);
     setContextTokenLimit(session.contextTokenLimit ?? 100_000);
     setContextTokensUsed(session.contextTokensUsed ?? 0);
-    return session;
-  }, [problem.id, contestId, attemptId]);
+  }, []);
+
+  const syncSession = async () => showSession(await fetchSession());
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    syncSession()
+    fetchSession()
+      .then((session) => {
+        if (!cancelled) showSession(session);
+      })
       .catch((err) => {
         if (!cancelled)
           setError(err instanceof Error ? err.message : "AI Assistant is unavailable");
@@ -105,7 +111,7 @@ export function AiAssistantPanel({
     return () => {
       cancelled = true;
     };
-  }, [syncSession]);
+  }, [fetchSession, showSession]);
 
   const send = async () => {
     const message = draft.trim();

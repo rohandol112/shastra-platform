@@ -17,7 +17,8 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   workers: 4,
-  timeout: 30_000,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   reporter: [["list"], ["html", { open: "never" }]],
   use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [

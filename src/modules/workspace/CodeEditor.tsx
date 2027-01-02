@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { LANGUAGES } from "@/modules/workspace/useWorkspaceStore";
 import { ChevronDown, ChevronUp, Loader2, Play, RotateCcw, Send, Terminal } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { cpp } from "@codemirror/lang-cpp";
 import { go } from "@codemirror/lang-go";
@@ -19,7 +19,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
 
 const EDITOR_FONT = '"JetBrains Mono Variable", ui-monospace, monospace';
@@ -86,10 +86,11 @@ export function CodeEditor({
     onRun(customOpen && customInput.trim() !== "" ? customInput : undefined);
   };
 
-  // The Ctrl/Cmd+Enter keymap lives inside CodeMirror; a ref keeps it pointed at
-  // the latest run handler without reconfiguring the editor on every keystroke.
-  const runRef = useRef<() => void>(() => {});
-  runRef.current = () => {
+  const handleRunShortcut = (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    if (event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    event.stopPropagation();
     if (!busy) runWithInput();
   };
 
@@ -101,16 +102,6 @@ export function CodeEditor({
         ".cm-scroller": { fontFamily: EDITOR_FONT },
         ".cm-content": { fontFamily: EDITOR_FONT },
       }),
-      keymap.of([
-        {
-          key: "Mod-Enter",
-          preventDefault: true,
-          run: () => {
-            runRef.current();
-            return true;
-          },
-        },
-      ]),
       EditorView.editable.of(!readOnly),
     ],
     [language, fontSize, readOnly],
@@ -174,7 +165,10 @@ export function CodeEditor({
       </div>
 
       {/* Editor */}
-      <div className="flex-1 overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor.cm-focused]:outline-none [&_.cm-gutters]:border-r [&_.cm-gutters]:border-border/30">
+      <div
+        onKeyDownCapture={handleRunShortcut}
+        className="flex-1 overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor.cm-focused]:outline-none [&_.cm-gutters]:border-r [&_.cm-gutters]:border-border/30"
+      >
         <CodeMirror
           value={code}
           onChange={onCodeChange}

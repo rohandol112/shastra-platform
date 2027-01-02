@@ -1,3 +1,4 @@
+import { useHasPassed } from "@/hooks/useClock";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +36,8 @@ const ICONS: Record<ContestSectionKind, typeof Code2> = {
 export function ContestSectionsPage() {
   const slug = useParams().slug as string;
   const { data: paper, error: loadError, isPending: loading } = useExamPaper(slug);
+  const notStarted = !useHasPassed(paper?.contest.startTime);
+  const ended = useHasPassed(paper?.contest.endTime);
   const error = loadError && apiErrorMessage(loadError, "Could not load this contest");
 
   if (loading) {
@@ -57,9 +60,6 @@ export function ContestSectionsPage() {
       </Shell>
     );
   }
-
-  const ended = new Date(paper.contest.endTime).getTime() <= Date.now();
-  const notStarted = new Date(paper.contest.startTime).getTime() > Date.now();
 
   return (
     <Shell>

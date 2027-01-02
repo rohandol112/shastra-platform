@@ -8,7 +8,15 @@ import { UpcomingContests } from "@/modules/dashboard/components/UpcomingContest
 import type { Badge as BadgeType } from "@/modules/dashboard/types";
 import { useDashboardProblems } from "@/modules/problems/queries";
 import { useMyActivity, useMyProfile, useMyRank } from "@/modules/users/queries";
-import { BarChart3, CheckCircle2, Loader2, Settings, Target, Trophy } from "lucide-react";
+import {
+  type LucideIcon,
+  BarChart3,
+  CheckCircle2,
+  Loader2,
+  Settings,
+  Target,
+  Trophy,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 
 export function DashboardPage() {
@@ -230,7 +238,7 @@ function QuickStat({
   value,
   highlight,
 }: {
-  icon: any;
+  icon: LucideIcon;
   label: string;
   value: string | number;
   highlight?: boolean;

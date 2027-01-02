@@ -71,13 +71,13 @@ test.describe("guest", () => {
 const accounts = [
   {
     role: "student",
-    login: env.E2E_STUDENT_LOGIN,
+    login: "e2e.student@shastra.test",
     password: env.E2E_STUDENT_PASSWORD,
     pages: ["/dashboard", "/profile", "/problems", "/contests", "/aptitude"],
   },
   {
     role: "admin",
-    login: env.E2E_ADMIN_LOGIN,
+    login: "e2e.admin@shastra.test",
     password: env.E2E_ADMIN_PASSWORD,
     pages: [
       "/admin",
@@ -97,7 +97,7 @@ const accounts = [
 
 for (const { role, login, password, pages } of accounts) {
   test.describe(role, () => {
-    test.skip(!login || !password, `Set the ${role} login in .env.e2e.local`);
+    test.skip(!password, `Set the ${role} password in .env.e2e.local`);
 
     test.beforeEach(async ({ page }) => {
       await page.goto("/login");

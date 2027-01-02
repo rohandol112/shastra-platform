@@ -34,12 +34,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
-import {
-  McqSectionEditor,
-  countMcqQuestions,
-  emptyMcqSection,
-  type McqSectionState,
-} from "@/modules/contests/admin/McqSectionEditor";
+import { McqSectionEditor, type McqSectionState } from "@/modules/contests/admin/McqSectionEditor";
+import { countMcqQuestions, emptyMcqSection } from "@/modules/contests/admin/mcqSection";
 import {
   ArrowLeft,
   ArrowRight,

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { WorkspaceResult } from "@/modules/workspace/useWorkspaceStore";
 import {
+  type LucideIcon,
   AlertTriangle,
   Check,
   ChevronDown,
@@ -25,7 +26,7 @@ interface ResultDrawerProps {
 const statusConfig: Record<
   string,
   {
-    icon: any;
+    icon: LucideIcon;
     label: string;
     color: string;
     bgColor: string;
@@ -127,25 +128,37 @@ const fallbackConfig = {
   gradient: "from-muted/40 to-muted/10",
 };
 
-export function ResultDrawer({ isOpen, onClose, result }: ResultDrawerProps) {
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [windowSize, setWindowSize] = useState({ width: 0, height: 0 });
+const CONFETTI_MS = 4000;
 
+function Celebration() {
+  const [visible, setVisible] = useState(true);
+  const [windowSize] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), CONFETTI_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <Confetti
+      width={windowSize.width}
+      height={windowSize.height}
+      recycle={false}
+      numberOfPieces={300}
+      gravity={0.2}
+      colors={["#10b981", "#34d399", "#6ee7b7", "#a7f3d0", "#d1fae5"]}
+    />
+  );
+}
+
+export function ResultDrawer({ isOpen, onClose, result }: ResultDrawerProps) {
   const status = result?.status ?? null;
   const isAccepted = status === "ACCEPTED";
-
-  useEffect(() => {
-    // Confetti only for real submissions, not sample runs
-    if (isAccepted && result?.kind === "submit" && isOpen) {
-      setShowConfetti(true);
-      const t = setTimeout(() => setShowConfetti(false), 4000);
-      return () => clearTimeout(t);
-    }
-  }, [isAccepted, result?.kind, isOpen]);
-
-  useEffect(() => {
-    setWindowSize({ width: window.innerWidth, height: window.innerHeight });
-  }, []);
 
   if (!isOpen || !result || !status) return null;
 
@@ -157,16 +170,7 @@ export function ResultDrawer({ isOpen, onClose, result }: ResultDrawerProps) {
 
   return (
     <>
-      {showConfetti && (
-        <Confetti
-          width={windowSize.width}
-          height={windowSize.height}
-          recycle={false}
-          numberOfPieces={300}
-          gravity={0.2}
-          colors={["#10b981", "#34d399", "#6ee7b7", "#a7f3d0", "#d1fae5"]}
-        />
-      )}
+      {isAccepted && result.kind === "submit" && <Celebration />}
 
       <div className="absolute inset-x-0 bottom-0 z-50 overflow-hidden rounded-t-2xl border-t border-border/50 bg-card/95 shadow-2xl backdrop-blur-xl">
         {/* Gradient top border */}

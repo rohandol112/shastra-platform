@@ -1,5 +1,5 @@
 import { aptitudeApi } from "@/modules/aptitude/api";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/card";
 import { Footer } from "@/components/ui/footer";
 import { KatexRenderer } from "@/components/ui/katex-renderer";
+import { useClock } from "@/hooks/useClock";
+import type { AptitudeExamQuestion, AptitudeTestDetail } from "@/modules/aptitude/types";
 import { useAptitudeStore } from "@/modules/aptitude/useAptitudeStore";
 import { ProtectedImage } from "@/modules/media/ProtectedImage";
 import {
@@ -31,31 +33,8 @@ import {
   Sigma,
 } from "lucide-react";
 
-interface SampleQuestionType {
-  id: string;
-  title: string;
-  questionText: string;
-  latexEquation?: string;
-  imageMediaId?: string;
-  imageUrl?: string;
-  imageCaption?: string;
-  category: string;
-  difficulty: string;
-  points: number;
-  negativePoints: number;
-  options: {
-    id: string;
-    optionKey: string;
-    optionText: string;
-    imageMediaId?: string;
-    imageUrl?: string;
-  }[];
-  _correctOptionId?: string;
-  _explanation?: string;
-}
-
 // Fallback Candidate Question Schema (used if offline/demo)
-const SAMPLE_QUESTIONS: SampleQuestionType[] = [
+const SAMPLE_QUESTIONS: AptitudeExamQuestion[] = [
   {
     id: "767abf58-242f-4aaa-b752-215148713629",
     title: "Spatial Matrix & Diagram Pattern",
@@ -137,15 +116,65 @@ const SAMPLE_QUESTIONS: SampleQuestionType[] = [
   },
 ];
 
+function startTimeKey(testId: string) {
+  return `aptitude_start_ms_${testId}`;
+}
+
+function beginAttempt(testId: string) {
+  const now = Date.now();
+  localStorage.setItem(startTimeKey(testId), now.toString());
+  return now;
+}
+
+function resumeAttempt(testId: string) {
+  const saved = Number.parseInt(localStorage.getItem(startTimeKey(testId)) ?? "", 10);
+  return Number.isNaN(saved) ? beginAttempt(testId) : saved;
+}
+
+function gradeAttempt(
+  questions: AptitudeExamQuestion[],
+  getSelectedOption: (questionId: string) => string | undefined,
+) {
+  let score = 0;
+  let correct = 0;
+  let wrong = 0;
+  let unanswered = 0;
+
+  questions.forEach((q) => {
+    const selectedId = getSelectedOption(q.id);
+    if (!selectedId) {
+      unanswered++;
+    } else if (
+      selectedId === q._correctOptionId ||
+      selectedId === q.options?.find((o) => o.isCorrect)?.id
+    ) {
+      correct++;
+      score += q.points || 10;
+    } else {
+      wrong++;
+      score -= q.negativePoints || 0;
+    }
+  });
+
+  return {
+    score: Math.max(0, score),
+    correct,
+    wrong,
+    unanswered,
+    completedAt: new Date().toISOString(),
+  };
+}
+
 export function AptitudeExamPage() {
   const testId = useParams().id as string;
+  return <AptitudeExam key={testId} testId={testId} />;
+}
 
-  const [mounted, setMounted] = useState(false);
+function AptitudeExam({ testId }: { testId: string }) {
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [testMeta, setTestMeta] = useState<any>(null);
-  const [loadedQuestions, setLoadedQuestions] = useState<any[] | null>(null);
+  const [testMeta, setTestMeta] = useState<AptitudeTestDetail | null>(null);
   const [isLoadingTest, setIsLoadingTest] = useState(true);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [startTimeMs, setStartTimeMs] = useState(() => resumeAttempt(testId));
 
   // Zustand Store selectors & actions
   const selectOption = useAptitudeStore((s) => s.selectOption);
@@ -157,73 +186,35 @@ export function AptitudeExamPage() {
   const clearTestState = useAptitudeStore((s) => s.clearTestState);
   const savedResult = useAptitudeStore((s) => s.results[testId]);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const isCompleted = Boolean(savedResult);
 
-  // Fetch Test & Questions dynamically from backend API
   useEffect(() => {
-    if (!mounted || !testId) return;
-    setIsLoadingTest(true);
     aptitudeApi
       .test(testId)
-      .then((test) => {
-        setTestMeta(test);
-        if (test.questions?.length) setLoadedQuestions(test.questions);
-      })
+      .then(setTestMeta)
       .catch((err) => console.error("Error fetching test details:", err))
       .finally(() => setIsLoadingTest(false));
-  }, [testId, mounted]);
+  }, [testId]);
 
-  const activeQuestions =
-    loadedQuestions && loadedQuestions.length > 0 ? loadedQuestions : SAMPLE_QUESTIONS;
-  const TOTAL_DURATION_SECONDS = (testMeta?.durationMinutes || 30) * 60;
-  const [timeLeftSeconds, setTimeLeftSeconds] = useState(TOTAL_DURATION_SECONDS);
+  const activeQuestions = testMeta?.questions?.length ? testMeta.questions : SAMPLE_QUESTIONS;
+  const durationSeconds = (testMeta?.durationMinutes || 30) * 60;
+  const completedAt = savedResult?.completedAt;
+  const timeLeftSeconds = useClock((now) => {
+    const end = completedAt ? new Date(completedAt).getTime() : now;
+    return Math.max(0, durationSeconds - Math.floor((end - startTimeMs) / 1000));
+  });
 
-  // Wall-Clock Epoch Start Timestamp for 100% Precision Timing
-  const [startTimeMs, setStartTimeMs] = useState<number | null>(null);
+  const handleSubmitTest = useCallback(() => {
+    saveResult(
+      testId,
+      gradeAttempt(activeQuestions, (questionId) => getAnswer(testId, questionId)),
+    );
+  }, [testId, activeQuestions, getAnswer, saveResult]);
 
+  const isTimeUp = !isLoadingTest && !isCompleted && timeLeftSeconds === 0;
   useEffect(() => {
-    if (!mounted) return;
-    const key = `aptitude_start_ms_${testId}`;
-    const start = localStorage.getItem(key);
-    if (!start) {
-      const now = Date.now();
-      localStorage.setItem(key, now.toString());
-      setStartTimeMs(now);
-    } else {
-      setStartTimeMs(parseInt(start, 10));
-    }
-  }, [testId, mounted]);
-
-  useEffect(() => {
-    if (savedResult) {
-      setIsCompleted(true);
-    } else {
-      setIsCompleted(false);
-    }
-  }, [savedResult]);
-
-  // Wall-Clock Accuracy Timer
-  useEffect(() => {
-    if (!mounted || isCompleted || !startTimeMs) return;
-
-    const tick = () => {
-      const elapsedSeconds = Math.floor((Date.now() - startTimeMs) / 1000);
-      const remaining = TOTAL_DURATION_SECONDS - elapsedSeconds;
-
-      if (remaining <= 0) {
-        setTimeLeftSeconds(0);
-        handleSubmitTest();
-      } else {
-        setTimeLeftSeconds(remaining);
-      }
-    };
-
-    tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [isCompleted, startTimeMs, mounted, TOTAL_DURATION_SECONDS]);
+    if (isTimeUp) handleSubmitTest();
+  }, [isTimeUp, handleSubmitTest]);
 
   const formatTimer = (seconds: number) => {
     const m = Math.floor(seconds / 60);
@@ -250,51 +241,13 @@ export function AptitudeExamPage() {
     clearChoice(testId, currentQ.id);
   };
 
-  const handleSubmitTest = () => {
-    let score = 0;
-    let correct = 0;
-    let wrong = 0;
-    let unanswered = 0;
-
-    activeQuestions.forEach((q) => {
-      const selectedId = getAnswer(testId, q.id);
-      if (!selectedId) {
-        unanswered++;
-      } else if (
-        selectedId === q._correctOptionId ||
-        selectedId === q.options?.find((o: any) => o.isCorrect)?.id
-      ) {
-        correct++;
-        score += q.points || 10;
-      } else {
-        wrong++;
-        score -= q.negativePoints || 0;
-      }
-    });
-
-    const finalRes = {
-      score: Math.max(0, score),
-      correct,
-      wrong,
-      unanswered,
-      completedAt: new Date().toISOString(),
-    };
-
-    saveResult(testId, finalRes);
-    setIsCompleted(true);
-  };
-
   const handleRetakeTest = () => {
-    localStorage.removeItem(`aptitude_start_ms_${testId}`);
     clearTestState(testId);
-    setIsCompleted(false);
     setCurrentIdx(0);
-    setStartTimeMs(Date.now());
-    setTimeLeftSeconds(TOTAL_DURATION_SECONDS);
+    setStartTimeMs(beginAttempt(testId));
   };
 
   const getQuestionStatusColor = (idx: number) => {
-    if (!mounted) return "bg-card/60 text-muted-foreground border-border/80";
     const q = activeQuestions[idx];
     if (!q) return "bg-card/60 text-muted-foreground border-border/80";
     const isAnswered = !!getAnswer(testId, q.id);
@@ -305,7 +258,7 @@ export function AptitudeExamPage() {
     return "bg-card/60 text-muted-foreground border-border/80 hover:bg-muted/50";
   };
 
-  if (!mounted || isLoadingTest) {
+  if (isLoadingTest) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
@@ -394,7 +347,7 @@ export function AptitudeExamPage() {
                       LaTeX Math
                     </Badge>
                   )}
-                  {((currentQ as any).imageMediaId || currentQ.imageUrl) && (
+                  {(currentQ.imageMediaId || currentQ.imageUrl) && (
                     <Badge
                       variant="secondary"
                       className="gap-1 text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
@@ -428,10 +381,10 @@ export function AptitudeExamPage() {
                 )}
 
                 {/* Image / Diagram Illustration Block */}
-                {((currentQ as any).imageMediaId || currentQ.imageUrl) && (
+                {(currentQ.imageMediaId || currentQ.imageUrl) && (
                   <div className="my-6 rounded-2xl border border-border/60 overflow-hidden bg-card/60 p-4 flex flex-col items-center shadow-inner">
                     <ProtectedImage
-                      mediaId={(currentQ as any).imageMediaId}
+                      mediaId={currentQ.imageMediaId}
                       fallbackUrl={currentQ.imageUrl}
                       alt={currentQ.imageCaption || "Question Diagram"}
                       className="max-h-72 rounded-xl object-cover shadow-md mb-2 border border-border/40"
@@ -446,7 +399,7 @@ export function AptitudeExamPage() {
 
                 {/* Styled Radio Choice Cards */}
                 <div className="space-y-3.5">
-                  {currentQ.options?.map((opt: any) => {
+                  {currentQ.options?.map((opt) => {
                     const optionId = opt.id || opt.optionKey;
                     const isSelected = currentAnswer === optionId;
                     return (
@@ -596,9 +549,8 @@ export function AptitudeExamPage() {
                   {activeQuestions.map((q, idx) => {
                     const userSelectedId = getAnswer(testId, q.id);
                     const correctOpt = q.options?.find(
-                      (o: any) => o.isCorrect || o.id === q._correctOptionId,
+                      (o) => o.isCorrect || o.id === q._correctOptionId,
                     );
-                    const userOpt = q.options?.find((o: any) => o.id === userSelectedId);
                     const isCorrect =
                       userSelectedId === correctOpt?.id || userSelectedId === q._correctOptionId;
 

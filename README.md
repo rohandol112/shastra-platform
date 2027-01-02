@@ -48,12 +48,10 @@ src/
 
 ## Live browser tests
 
-Live tests read real data. The suite blocks every write except sign-in. To cover signed-in pages, add `.env.e2e.local` (ignored by Git):
+Live tests read real data. The suite blocks every write except sign-in. Signed-in pages use two dedicated accounts only, `e2e.student@shastra.test` and `e2e.admin@shastra.test`. Put their passwords in `.env.e2e.local` (ignored by Git):
 
 ```sh
-E2E_STUDENT_LOGIN=
 E2E_STUDENT_PASSWORD=
-E2E_ADMIN_LOGIN=
 E2E_ADMIN_PASSWORD=
 ```
 

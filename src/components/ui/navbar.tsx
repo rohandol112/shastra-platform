@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Menu, X, LayoutDashboard, User, Shield, LogOut, Code2, Trophy, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuthStore, isAdminRole, isStaffRole } from "@/modules/auth/useAuthStore";
+import { useAuthStore, isStaffRole } from "@/modules/auth/useAuthStore";
 
 const appLinks = [
   { href: "/problems", label: "Problems", icon: Code2 },
@@ -26,10 +26,11 @@ const marketingLinks = [
   { href: "/contact", label: "Contact" },
 ];
 
-export function Navbar(_props: { user?: unknown }) {
+export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { pathname } = useLocation();
+  const [menuPathname, setMenuPathname] = useState(pathname);
   const navigate = useNavigate();
 
   const user = useAuthStore((s) => s.user);
@@ -46,10 +47,10 @@ export function Navbar(_props: { user?: unknown }) {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // close mobile menu on navigation
-  useEffect(() => {
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname);
     setMobileOpen(false);
-  }, [pathname]);
+  }
 
   const handleLogout = () => {
     logout();

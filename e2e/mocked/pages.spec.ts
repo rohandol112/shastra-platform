@@ -86,6 +86,41 @@ test.describe("signed-in pages", () => {
     await expect(page.locator(".cm-content")).toHaveCSS("font-family", /JetBrains Mono/);
   });
 
+  test("Ctrl+Enter in the editor runs the code once", async ({ page }) => {
+    await page.goto("/problems/two-sum");
+    const editor = page.locator(".cm-content");
+    await editor.click();
+    const before = await editor.innerText();
+    const runs: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") runs.push(new URL(request.url()).pathname);
+    });
+    await page.keyboard.press("Control+Enter");
+    await expect.poll(() => runs.length).toBe(1);
+    expect(runs[0]).toContain("run");
+    expect(await editor.innerText()).toBe(before);
+  });
+
+  test("an expired aptitude test is graded on its own questions", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("aptitude_start_ms_a1", String(Date.now() - 31 * 60_000));
+      if (localStorage.getItem("shastra-aptitude-store")) return;
+      localStorage.setItem(
+        "shastra-aptitude-store",
+        JSON.stringify({
+          state: { answers: { "a1:q1": "o2" }, markedForReview: {}, timers: {}, results: {} },
+          version: 0,
+        }),
+      );
+    });
+    await page.goto("/aptitude/a1");
+    await expect(page.getByText("Solution Breakdown")).toBeVisible();
+    const result = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("shastra-aptitude-store") ?? "{}").state.results.a1,
+    );
+    expect(result).toMatchObject({ score: 10, correct: 1, wrong: 0, unanswered: 0 });
+  });
+
   test("the FAQ link lands on the FAQ", async ({ page }) => {
     await page.goto("/contact");
     await page.getByRole("link", { name: /View FAQ/ }).click();

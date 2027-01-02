@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
 import type { AptitudeBankQuestion } from "@/modules/aptitude/types";
 import { adminContestsApi } from "@/modules/contests/admin/api";
+import { countMcqQuestions } from "@/modules/contests/admin/mcqSection";
 import type { BulkRowError } from "@/modules/contests/admin/types";
 import { type ContestSectionKind, SECTION_LABELS } from "@/modules/contests/types";
 import { ImageUploader } from "@/modules/media/ImageUploader";
@@ -88,17 +89,6 @@ export interface McqSectionState {
   picked: PickedQuestion[];
   written: WrittenQuestion[];
   uploads: PendingUpload[];
-}
-
-export const emptyMcqSection = (): McqSectionState => ({ picked: [], written: [], uploads: [] });
-
-export function countMcqQuestions(state: McqSectionState): number {
-  return (
-    state.picked.length +
-    state.written.length +
-    // A limited upload contributes only the number that will actually be drawn.
-    state.uploads.reduce((sum, u) => sum + Math.min(u.limit ?? u.validCount, u.validCount), 0)
-  );
 }
 
 const CATEGORIES = ["QUANTITATIVE", "LOGICAL", "VERBAL", "BRAIN_TEASER", "TECHNICAL"];

@@ -1,3 +1,4 @@
+import { useHasPassed } from "@/hooks/useClock";
 import { contestsApi, examApi } from "@/modules/contests/api";
 import { problemsApi } from "@/modules/problems/api";
 import type { ProblemDetail } from "@/modules/problems/types";
@@ -59,9 +60,8 @@ export function ContestArenaPage() {
     setScope,
   } = useWorkspaceStore();
 
-  const [activeSlug, setActiveSlug] = useState<string | null>(null);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [problemCache, setProblemCache] = useState<Record<string, ProblemDetail>>({});
-  const [problemLoading, setProblemLoading] = useState(false);
   const [solvedProblems, setSolvedProblems] = useState<Set<string>>(new Set());
   const [mySubmissions, setMySubmissions] = useState<SubmissionSummary[]>([]);
   const [splitPosition, setSplitPosition] = useState(45);
@@ -95,11 +95,10 @@ export function ContestArenaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, hydrated, token]);
 
-  const contestIsLive =
-    !!contest &&
-    contest.status === "RUNNING" &&
-    new Date(contest.startTime).getTime() <= Date.now() &&
-    new Date(contest.endTime).getTime() > Date.now();
+  const hasStarted = useHasPassed(contest?.startTime);
+  const hasEnded = useHasPassed(contest?.endTime);
+  const contestId = contest?.id;
+  const contestIsLive = !!contest && contest.status === "RUNNING" && hasStarted && !hasEnded;
 
   useEffect(() => {
     if (!hydrated || !contest) return;
@@ -112,11 +111,9 @@ export function ContestArenaPage() {
   // page chooses which workspace to render.
   useEffect(() => {
     if (!hydrated || !contest?.id || !token || !contest.isRegistered || !contestIsLive) {
-      setAssessmentPaperAvailable(null);
       return;
     }
     let active = true;
-    setAssessmentPaperAvailable(null);
     contestsApi
       .paper(contest.id)
       .then((paper) => {
@@ -133,6 +130,7 @@ export function ContestArenaPage() {
       });
     return () => {
       active = false;
+      setAssessmentPaperAvailable(null);
     };
   }, [hydrated, contest?.id, contest?.isRegistered, token, contestIsLive]);
 
@@ -141,43 +139,45 @@ export function ContestArenaPage() {
     [contest],
   );
 
-  // Pick the first problem once the contest arrives
-  useEffect(() => {
-    if (!activeSlug && contestProblems.length > 0) {
-      setActiveSlug(contestProblems[0].slug);
-    }
-  }, [contestProblems, activeSlug]);
+  const activeSlug = selectedSlug ?? contestProblems[0]?.slug ?? null;
 
   // Fetch active problem details (cached)
   useEffect(() => {
     if (!activeSlug || problemCache[activeSlug]) return;
-    setProblemLoading(true);
     problemsApi
       .bySlug(activeSlug)
       .then((detail) => setProblemCache((prev) => ({ ...prev, [activeSlug]: detail })))
-      .catch(() => toast.error("Failed to load problem"))
-      .finally(() => setProblemLoading(false));
+      .catch(() => toast.error("Failed to load problem"));
   }, [activeSlug, problemCache]);
 
   // Load my contest submissions (to mark solved problems)
-  const loadMySubmissions = useCallback(async () => {
-    if (!token || !contest?.id) return;
-    try {
-      const data = await submissionsApi.my({ contestId: contest.id, limit: 100 });
-      setMySubmissions(data.submissions);
-      const solved = new Set<string>();
-      data.submissions.forEach((s) => {
-        if (s.status === "ACCEPTED" && s.problem?.slug) solved.add(s.problem.slug);
-      });
-      setSolvedProblems(solved);
-    } catch {
-      // non-critical
-    }
-  }, [token, contest?.id]);
+  const fetchMySubmissions = useCallback(async () => {
+    if (!token || !contestId) return null;
+    const data = await submissionsApi.my({ contestId, limit: 100 }).catch(() => null);
+    return data?.submissions ?? null;
+  }, [token, contestId]);
+
+  const showMySubmissions = useCallback((submissions: SubmissionSummary[] | null) => {
+    if (!submissions) return;
+    setMySubmissions(submissions);
+    setSolvedProblems(
+      new Set(
+        submissions.flatMap((s) =>
+          s.status === "ACCEPTED" && s.problem?.slug ? [s.problem.slug] : [],
+        ),
+      ),
+    );
+  }, []);
 
   useEffect(() => {
-    loadMySubmissions();
-  }, [loadMySubmissions]);
+    let active = true;
+    void fetchMySubmissions().then((submissions) => {
+      if (active) showMySubmissions(submissions);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchMySubmissions, showMySubmissions]);
 
   const activeProblem = activeSlug ? problemCache[activeSlug] : null;
   const activeContestProblem = contestProblems.find((p) => p.slug === activeSlug);
@@ -211,7 +211,7 @@ export function ContestArenaPage() {
         setSolvedProblems((prev) => new Set(prev).add(activeSlug));
         toast.success(`${activeContestProblem?.title ?? "Problem"} accepted! 🎉`);
       }
-      loadMySubmissions();
+      showMySubmissions(await fetchMySubmissions());
     }
   };
 
@@ -347,7 +347,7 @@ export function ContestArenaPage() {
   }
 
   if (assessmentPaperAvailable) {
-    return <AssessmentArena contest={contest} />;
+    return <AssessmentArena key={contest.id} contest={contest} />;
   }
 
   return (
@@ -439,7 +439,7 @@ export function ContestArenaPage() {
             return (
               <button
                 key={problem.problemId}
-                onClick={() => setActiveSlug(problem.slug)}
+                onClick={() => setSelectedSlug(problem.slug)}
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-all",
                   isActive
@@ -478,7 +478,7 @@ export function ContestArenaPage() {
           className="h-[45%] shrink-0 overflow-hidden border-b border-border/50 md:h-auto md:shrink md:border-b-0"
           style={isMobile ? undefined : { width: `${splitPosition}%` }}
         >
-          {problemLoading || !activeProblem ? (
+          {!activeProblem ? (
             <div className="flex h-full items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>

@@ -1,47 +1,23 @@
+import { useSecondsUntil } from "@/hooks/useClock";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
 
 interface LiveTimerProps {
   endTime: string;
   className?: string;
 }
 
+const WARNING_SECONDS = 10 * 60;
+
+function formatDuration(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return [hours, minutes, seconds].map((part) => part.toString().padStart(2, "0")).join(":");
+}
+
 export function LiveTimer({ endTime, className }: LiveTimerProps) {
-  const [timeLeft, setTimeLeft] = useState("");
-  const [isWarning, setIsWarning] = useState(false);
-  const [isEnded, setIsEnded] = useState(false);
-
-  useEffect(() => {
-    setIsEnded(false);
-    const calculateTimeLeft = () => {
-      const now = new Date().getTime();
-      const end = new Date(endTime).getTime();
-      const diff = end - now;
-
-      if (diff <= 0) {
-        setIsEnded(true);
-        return "00:00:00";
-      }
-
-      const hours = Math.floor(diff / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-
-      // Warning when less than 10 minutes
-      setIsWarning(diff <= 10 * 60 * 1000);
-
-      return `${hours.toString().padStart(2, "0")}:${minutes
-        .toString()
-        .padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
-    };
-
-    setTimeLeft(calculateTimeLeft());
-    const interval = setInterval(() => {
-      setTimeLeft(calculateTimeLeft());
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [endTime]);
+  const secondsLeft = useSecondsUntil(endTime);
+  const isWarning = secondsLeft === null || secondsLeft < WARNING_SECONDS;
 
   return (
     <div
@@ -53,7 +29,7 @@ export function LiveTimer({ endTime, className }: LiveTimerProps) {
         className,
       )}
     >
-      {isEnded ? "Contest ended" : `${timeLeft} remaining`}
+      {secondsLeft === null ? "Contest ended" : `${formatDuration(secondsLeft)} remaining`}
     </div>
   );
 }

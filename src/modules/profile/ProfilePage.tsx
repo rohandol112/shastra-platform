@@ -7,6 +7,7 @@ import { ActivityHeatmap } from "@/modules/dashboard/components/ActivityHeatmap"
 import { useMySubmissions } from "@/modules/submissions/queries";
 import { useMyActivity, useMyProfile, useMyRank } from "@/modules/users/queries";
 import {
+  type LucideIcon,
   AlertTriangle,
   Calendar,
   Check,
@@ -24,7 +25,7 @@ import {
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
-const statusConfig: Record<string, { icon: any; label: string; className: string }> = {
+const statusConfig: Record<string, { icon: LucideIcon; label: string; className: string }> = {
   ACCEPTED: { icon: Check, label: "Accepted", className: "bg-emerald-500/20 text-emerald-400" },
   WRONG_ANSWER: { icon: X, label: "Wrong Answer", className: "bg-red-500/20 text-red-400" },
   TIME_LIMIT_EXCEEDED: {

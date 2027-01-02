@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Navbar } from "@/components/ui/navbar";
+import { apiErrorMessage } from "@/lib/api";
 import { collegesApi } from "@/modules/colleges/api";
 import { useColleges, useCreateCollege } from "@/modules/colleges/queries";
 import { Activity, Building2, Loader2, Plus, Users } from "lucide-react";
@@ -63,8 +64,8 @@ function CreateCollegeForm() {
       toast.success("College created successfully");
       setName("");
       setCode("");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create college");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to create college"));
     }
   };
 
@@ -204,8 +205,8 @@ function AddStaffDialog({ collegeId, collegeName }: { collegeId: string; college
       setLastName("");
       setEmail("");
       setPassword("");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create staff account");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to create staff account"));
     } finally {
       setIsSubmitting(false);
     }

@@ -13,7 +13,11 @@ export interface AdminQuestionBankItem {
   marks?: number;
   negativeMarks?: number;
   questionTimeLimitMinutes?: number | null;
-  options?: AssessmentQuestionOption[];
+  explanation?: string | null;
+  imageMediaId?: string | null;
+  imageUrl?: string | null;
+  createdAt?: string;
+  options?: Array<AssessmentQuestionOption & { isCorrect?: boolean }>;
 }
 
 export interface AptitudeBankQuestion {
@@ -47,9 +51,26 @@ export interface AptitudeExamOption {
   imageUrl?: string | null;
 }
 
+export interface AptitudeExamQuestion {
+  id: string;
+  title: string;
+  questionText: string;
+  latexEquation?: string;
+  imageMediaId?: string | null;
+  imageUrl?: string | null;
+  imageCaption?: string;
+  category: string;
+  difficulty: string;
+  points: number;
+  negativePoints: number;
+  explanation?: string | null;
+  options?: Array<AptitudeExamOption & { isCorrect?: boolean }>;
+  _correctOptionId?: string;
+  _explanation?: string;
+}
+
 export interface AptitudeTestDetail extends AptitudeTest {
-  questions?: Array<{ id: string; [field: string]: any }>;
-  [field: string]: any;
+  questions?: AptitudeExamQuestion[];
 }
 
 export interface AptitudeAnalysisOption extends AptitudeExamOption {
@@ -98,7 +119,7 @@ export interface AdminAptitudeTest extends AptitudeTest {
   allowRetake?: boolean;
   maxAttempts?: number;
   questionIds?: string[];
-  [field: string]: any;
+  questions?: Array<{ id: string; questionId?: string }>;
 }
 
 export interface AptitudeQuestionPayload {

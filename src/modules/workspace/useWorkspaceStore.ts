@@ -140,6 +140,13 @@ interface WorkspaceState {
   closeResult: () => void;
 }
 
+type PersistedWorkspace = Pick<WorkspaceState, "drafts" | "language">;
+
+interface StoredWorkspace {
+  state?: Partial<PersistedWorkspace>;
+  version?: number;
+}
+
 /**
  * Drafts are namespaced by who is editing and where.
  *
@@ -185,23 +192,22 @@ const splitStorage = {
     const localRaw = window.localStorage.getItem(name);
     if (!localRaw) return null;
 
-    let parsed: any;
+    let parsed: StoredWorkspace;
     try {
       parsed = JSON.parse(localRaw);
     } catch {
       return null;
     }
-    parsed.state = parsed.state ?? {};
-    parsed.state.drafts = {
+    const drafts = {
       ...readDrafts(localRaw),
       ...readDrafts(window.sessionStorage.getItem(name)),
     };
-    return JSON.stringify(parsed);
+    return JSON.stringify({ ...parsed, state: { ...parsed.state, drafts } });
   },
 
   setItem: (name: string, value: string): void => {
     if (typeof window === "undefined") return;
-    let parsed: any;
+    let parsed: StoredWorkspace;
     try {
       parsed = JSON.parse(value);
     } catch {
@@ -427,9 +433,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       // user or contest. Dropping them once on upgrade is the only safe move —
       // keeping them would leave exactly the leak this change closes.
       version: 2,
-      migrate: (persisted: any, version) => {
-        if (version < 2) return { drafts: {}, language: persisted?.language ?? "python" };
-        return persisted;
+      migrate: (persisted, version) => {
+        const stored = persisted as PersistedWorkspace;
+        if (version < 2) return { drafts: {}, language: stored?.language ?? "python" };
+        return stored;
       },
     },
   ),

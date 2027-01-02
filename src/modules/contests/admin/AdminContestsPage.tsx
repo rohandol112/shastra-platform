@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Navbar } from "@/components/ui/navbar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { adminContestsApi } from "@/modules/contests/admin/api";
 import {
@@ -300,8 +300,8 @@ function ContestRow({
                   try {
                     await adminContestsApi.exportContestResults(contest.id);
                     toast.success("Results exported successfully");
-                  } catch (err: any) {
-                    toast.error(err.message || "Failed to export results");
+                  } catch (err) {
+                    toast.error(apiErrorMessage(err, "Failed to export results"));
                   }
                 }}
               >

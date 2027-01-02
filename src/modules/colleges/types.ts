@@ -21,6 +21,15 @@ export interface StudentRow {
   lastLoginAt: string | null;
 }
 
+export interface CreateStaffPayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  role: string;
+  gender: string;
+}
+
 export interface BulkImportResult {
   created: number;
   skipped: number;

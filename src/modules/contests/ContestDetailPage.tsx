@@ -1,3 +1,4 @@
+import { useHasPassed } from "@/hooks/useClock";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DifficultyBadge } from "@/components/ui/difficulty-badge";
@@ -61,6 +62,8 @@ export function ContestDetailPage() {
   } = useContestStore();
   const token = useAuthStore((s) => s.token);
   const hydrated = useAuthStore((s) => s.hydrated);
+  const hasStarted = useHasPassed(contest?.startTime);
+  const hasEnded = useHasPassed(contest?.endTime);
   const [entering, setEntering] = useState(false);
 
   useEffect(() => {
@@ -113,11 +116,10 @@ export function ContestDetailPage() {
     );
   }
 
-  const now = Date.now();
   const startMs = new Date(contest.startTime).getTime();
   const endMs = new Date(contest.endTime).getTime();
-  const isEnded = contest.status === "ENDED" || contest.status === "CANCELLED" || endMs <= now;
-  const isRunning = contest.status === "RUNNING" && startMs <= now && endMs > now;
+  const isEnded = contest.status === "ENDED" || contest.status === "CANCELLED" || hasEnded;
+  const isRunning = contest.status === "RUNNING" && hasStarted && !hasEnded;
   const isUpcoming = !isEnded && !isRunning;
   const durationMin = contest.duration || Math.round((endMs - startMs) / 60000);
 

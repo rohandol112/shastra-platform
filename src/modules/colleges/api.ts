@@ -1,12 +1,17 @@
 import { type Pagination, request } from "@/lib/api";
-import type { BulkImportResult, College, StudentRow } from "@/modules/colleges/types";
+import type {
+  BulkImportResult,
+  College,
+  CreateStaffPayload,
+  StudentRow,
+} from "@/modules/colleges/types";
 
 export const collegesApi = {
   create(data: { name: string; code: string }) {
     return request<College>("/dashboard/colleges", { method: "POST", body: data });
   },
 
-  createStaff(collegeId: string, data: any) {
+  createStaff(collegeId: string, data: CreateStaffPayload) {
     return request(`/dashboard/colleges/${collegeId}/staff`, { method: "POST", body: data });
   },
 

@@ -27,6 +27,7 @@ import { adminUsersApi } from "@/modules/users/api";
 import { useAdminUsers, useRefreshAdminUsers } from "@/modules/users/queries";
 import type { AdminUser } from "@/modules/users/types";
 import {
+  type LucideIcon,
   AlertTriangle,
   Ban,
   CheckCircle2,
@@ -419,7 +420,7 @@ function StatCard({
   value,
   label,
 }: {
-  icon: any;
+  icon: LucideIcon;
   iconClass: string;
   value: number;
   label: string;

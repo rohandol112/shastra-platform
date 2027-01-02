@@ -20,6 +20,7 @@ import {
 } from "@/modules/submissions/queries";
 import type { SubmissionStatus } from "@/modules/submissions/types";
 import {
+  type LucideIcon,
   AlertTriangle,
   Check,
   ChevronLeft,
@@ -38,7 +39,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
-const statusConfig: Record<string, { icon: any; label: string; className: string }> = {
+const statusConfig: Record<string, { icon: LucideIcon; label: string; className: string }> = {
   ACCEPTED: {
     icon: Check,
     label: "Accepted",

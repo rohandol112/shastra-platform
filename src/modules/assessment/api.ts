@@ -65,7 +65,7 @@ export const aiApi = {
         else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
       }
       if (!dataLines.length) return;
-      let payload: any;
+      let payload: { delta?: unknown; error?: string };
       try {
         payload = JSON.parse(dataLines.join("\n"));
       } catch {
@@ -74,7 +74,7 @@ export const aiApi = {
       if (event === "message") {
         if (typeof payload.delta === "string") options.onDelta?.(payload.delta);
       } else if (event === "done") {
-        done = payload as AiChatDone;
+        done = payload as unknown as AiChatDone;
       } else if (event === "error") {
         throw new ApiError(502, payload?.error || "AI Assistant encountered an error");
       }

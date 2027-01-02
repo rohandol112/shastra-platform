@@ -1,3 +1,4 @@
+import { useClock } from "@/hooks/useClock";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/ui/navbar";
@@ -40,18 +41,22 @@ export function ContestsPage() {
   useEffect(() => {
     if (!hydrated) return;
     fetchContests();
-    if (token) {
-      contestsApi
-        .my()
-        .then((data) => setRegisteredIds(new Set(data.contests.map((c) => c.id))))
-        .catch(() => {});
-    } else {
+    if (!token) return;
+    let active = true;
+    contestsApi
+      .my()
+      .then((data) => {
+        if (active) setRegisteredIds(new Set(data.contests.map((c) => c.id)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
       setRegisteredIds(new Set());
-    }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, token]);
 
-  const now = Date.now();
+  const now = useClock((time) => Math.floor(time / 60_000) * 60_000);
   const upcomingContests = contests.filter(
     (c) =>
       c.status === "SCHEDULED" || (c.status === "DRAFT" && new Date(c.startTime).getTime() > now),

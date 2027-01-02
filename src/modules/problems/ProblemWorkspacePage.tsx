@@ -45,12 +45,23 @@ export function ProblemWorkspacePage() {
     setScope,
   } = useWorkspaceStore();
 
-  const [splitPosition, setSplitPosition] = useState(45);
+  const isPromptProblem = problem?.type === "PROMPT_ENGINEERING";
+  const isAiAssistedProblem = problem?.type === "AI_ASSISTED";
+  const defaultSplit = isAiAssistedProblem ? 32 : 45;
+  const layoutKey = `${problem?.id}:${isAiAssistedProblem}`;
+  const [appliedLayoutKey, setAppliedLayoutKey] = useState(layoutKey);
+  const [splitPosition, setSplitPosition] = useState(defaultSplit);
   const isMobile = useIsMobile();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(true);
-  const [mySubmissions, setMySubmissions] = useState<SubmissionSummary[]>([]);
-  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [loadedSubmissions, setLoadedSubmissions] = useState<{
+    problemId: string;
+    items: SubmissionSummary[];
+  } | null>(null);
+  const problemId = problem?.id;
+  const submissionsReady = loadedSubmissions?.problemId === problemId;
+  const mySubmissions = loadedSubmissions && submissionsReady ? loadedSubmissions.items : [];
+  const submissionsLoading = !!token && !!problemId && !submissionsReady;
 
   // Practice scope: per user, no contest. Keeps playground drafts out of any
   // contest editor, and off other accounts on a shared machine.
@@ -62,13 +73,12 @@ export function ProblemWorkspacePage() {
   const drafts = useWorkspaceStore((s) => s.drafts);
   const code = getCode(slug);
   void drafts;
-  const isPromptProblem = problem?.type === "PROMPT_ENGINEERING";
-  const isAiAssistedProblem = problem?.type === "AI_ASSISTED";
 
-  useEffect(() => {
+  if (appliedLayoutKey !== layoutKey) {
+    setAppliedLayoutKey(layoutKey);
     setAssistantOpen(true);
-    setSplitPosition(isAiAssistedProblem ? 32 : 45);
-  }, [problem?.id, isAiAssistedProblem]);
+    setSplitPosition(defaultSplit);
+  }
 
   // Standalone problem pages share the persisted workspace store with the
   // legacy editor, so its last-used language can otherwise make every new
@@ -115,22 +125,32 @@ export function ProblemWorkspacePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, hydrated]);
 
-  const loadSubmissions = useCallback(async () => {
-    if (!token || !problem) return;
-    setSubmissionsLoading(true);
-    try {
-      const data = await submissionsApi.my({ problemId: problem.id, limit: 20 });
-      setMySubmissions(data.submissions);
-    } catch {
-      // non-critical
-    } finally {
-      setSubmissionsLoading(false);
-    }
-  }, [token, problem]);
+  const fetchSubmissions = useCallback(async () => {
+    if (!token || !problemId) return null;
+    const data = await submissionsApi.my({ problemId, limit: 20 }).catch(() => null);
+    return { problemId, items: data?.submissions ?? null };
+  }, [token, problemId]);
+
+  const showSubmissions = useCallback(
+    (loaded: { problemId: string; items: SubmissionSummary[] | null } | null) => {
+      if (!loaded) return;
+      setLoadedSubmissions((current) => {
+        if (!loaded.items && current?.problemId === loaded.problemId) return current;
+        return { problemId: loaded.problemId, items: loaded.items ?? [] };
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
-    loadSubmissions();
-  }, [loadSubmissions]);
+    let active = true;
+    void fetchSubmissions().then((loaded) => {
+      if (active) showSubmissions(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchSubmissions, showSubmissions]);
 
   const requireAuth = (): boolean => {
     if (!token) {
@@ -159,7 +179,7 @@ export function ProblemWorkspacePage() {
       if (verdict.status === "ACCEPTED") {
         toast.success("Accepted! Great job 🎉");
       }
-      loadSubmissions();
+      showSubmissions(await fetchSubmissions());
     }
   };
 
@@ -229,7 +249,7 @@ export function ProblemWorkspacePage() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setSplitPosition(isAiAssistedProblem ? 32 : 45)}
+            onClick={() => setSplitPosition(defaultSplit)}
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
             aria-label="Reset layout"
           >
@@ -331,6 +351,7 @@ export function ProblemWorkspacePage() {
                 (assistantOpen ? (
                   <div className="min-h-[360px] shrink-0 overflow-hidden border-t border-border/50 p-3 md:h-full md:min-h-0 md:w-[40%] md:min-w-[340px] md:max-w-[520px] md:border-l md:border-t-0">
                     <AiAssistantPanel
+                      key={problem.id}
                       problem={problem}
                       currentCode={code}
                       onCollapse={() => setAssistantOpen(false)}

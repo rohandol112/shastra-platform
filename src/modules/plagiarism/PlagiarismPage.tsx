@@ -11,11 +11,39 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
+const SCAN_TIMEOUT_MS = 10 * 60_000;
+const SCAN_POLL_MS = 1200;
+
+interface ScanProgress {
+  done: number;
+  total: number;
+}
+
+async function waitForScan(
+  jobId: string,
+  isActive: () => boolean,
+  onProgress: (progress: ScanProgress) => void,
+) {
+  const deadline = Date.now() + SCAN_TIMEOUT_MS;
+  let job = await plagiarismApi.pollPlagiarismScan(jobId);
+  while (job.status === "PENDING") {
+    if (!isActive()) return null;
+    if (Date.now() > deadline) {
+      toast.error("Scan is taking longer than expected — refresh in a moment.");
+      break;
+    }
+    if (job.progress) onProgress({ done: job.progress.done, total: job.progress.total });
+    await new Promise((resolve) => setTimeout(resolve, SCAN_POLL_MS));
+    job = await plagiarismApi.pollPlagiarismScan(jobId);
+  }
+  return isActive() ? job : null;
+}
+
 export function PlagiarismPage() {
   const { data: contests = [], isPending: loading } = usePlagiarismContests();
   const refreshPlagiarism = useRefreshPlagiarism();
   const [scanning, setScanning] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<ScanProgress | null>(null);
 
   // Guards against setState after the user navigates away mid-scan.
   const mounted = useRef(true);
@@ -31,19 +59,8 @@ export function PlagiarismPage() {
     setProgress(null);
     try {
       const started = await plagiarismApi.scanContestPlagiarism(contest.id);
-      const deadline = Date.now() + 10 * 60_000;
-      let job = await plagiarismApi.pollPlagiarismScan(started.jobId);
-      while (job.status === "PENDING") {
-        if (!mounted.current) return;
-        if (Date.now() > deadline) {
-          toast.error("Scan is taking longer than expected — refresh in a moment.");
-          break;
-        }
-        if (job.progress) setProgress({ done: job.progress.done, total: job.progress.total });
-        await new Promise((r) => setTimeout(r, 1200));
-        job = await plagiarismApi.pollPlagiarismScan(started.jobId);
-      }
-      if (!mounted.current) return;
+      const job = await waitForScan(started.jobId, () => mounted.current, setProgress);
+      if (!job) return;
       if (job.status === "COMPLETED") {
         toast.success(
           `Scan complete — ${job.reportsCreated ?? 0} report(s) across ${job.problemsScanned ?? 0} problem(s)`,

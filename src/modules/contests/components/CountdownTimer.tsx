@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useSecondsUntil } from "@/hooks/useClock";
 
 interface CountdownTimerProps {
   targetDate: string;
@@ -8,56 +8,15 @@ interface CountdownTimerProps {
   showLabels?: boolean;
 }
 
-interface TimeLeft {
-  days: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-}
-
 export function CountdownTimer({
   targetDate,
   className,
   size = "md",
   showLabels = true,
 }: CountdownTimerProps) {
-  const [timeLeft, setTimeLeft] = useState<TimeLeft>({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-    seconds: 0,
-  });
-  const [isExpired, setIsExpired] = useState(false);
+  const secondsLeft = useSecondsUntil(targetDate);
 
-  useEffect(() => {
-    setIsExpired(false);
-    const calculateTimeLeft = () => {
-      const now = new Date().getTime();
-      const target = new Date(targetDate).getTime();
-      const diff = target - now;
-
-      if (diff <= 0) {
-        setIsExpired(true);
-        return { days: 0, hours: 0, minutes: 0, seconds: 0 };
-      }
-
-      return {
-        days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-        hours: Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-        minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
-        seconds: Math.floor((diff % (1000 * 60)) / 1000),
-      };
-    };
-
-    setTimeLeft(calculateTimeLeft());
-    const interval = setInterval(() => {
-      setTimeLeft(calculateTimeLeft());
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [targetDate]);
-
-  if (isExpired) {
+  if (secondsLeft === null) {
     return (
       <div
         className={cn(
@@ -76,13 +35,28 @@ export function CountdownTimer({
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <TimeUnit value={timeLeft.days} label="Days" size={size} showLabels={showLabels} />
+      <TimeUnit
+        value={Math.floor(secondsLeft / 86_400)}
+        label="Days"
+        size={size}
+        showLabels={showLabels}
+      />
       <Separator size={size} />
-      <TimeUnit value={timeLeft.hours} label="Hours" size={size} showLabels={showLabels} />
+      <TimeUnit
+        value={Math.floor((secondsLeft % 86_400) / 3600)}
+        label="Hours"
+        size={size}
+        showLabels={showLabels}
+      />
       <Separator size={size} />
-      <TimeUnit value={timeLeft.minutes} label="Mins" size={size} showLabels={showLabels} />
+      <TimeUnit
+        value={Math.floor((secondsLeft % 3600) / 60)}
+        label="Mins"
+        size={size}
+        showLabels={showLabels}
+      />
       <Separator size={size} />
-      <TimeUnit value={timeLeft.seconds} label="Secs" size={size} showLabels={showLabels} isLast />
+      <TimeUnit value={secondsLeft % 60} label="Secs" size={size} showLabels={showLabels} isLast />
     </div>
   );
 }

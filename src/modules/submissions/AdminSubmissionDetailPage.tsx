@@ -11,6 +11,7 @@ import {
   useRejudgeSubmission,
 } from "@/modules/submissions/queries";
 import {
+  type LucideIcon,
   AlertTriangle,
   ArrowLeft,
   Check,
@@ -26,7 +27,7 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
-const statusConfig: Record<string, { icon: any; label: string; className: string }> = {
+const statusConfig: Record<string, { icon: LucideIcon; label: string; className: string }> = {
   ACCEPTED: {
     icon: Check,
     label: "Accepted",

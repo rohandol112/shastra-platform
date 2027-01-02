@@ -5,11 +5,11 @@ import type {
   AssessmentSectionStart,
 } from "@/modules/assessment/types";
 import { contestsApi } from "@/modules/contests/api";
-import type { ContestDetail } from "@/modules/contests/types";
+import type { ContestDetail, SectionKind } from "@/modules/contests/types";
 import type { ProblemDetail } from "@/modules/problems/types";
 import { submissionsApi } from "@/modules/submissions/api";
 import type { SubmissionSummary } from "@/modules/submissions/types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -101,7 +101,8 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
     closeResult,
   } = useWorkspaceStore();
   const [paper, setPaper] = useState<AssessmentPaper | null>(null);
-  const [activeKind, setActiveKind] = useState<string | null>(null);
+  const [activeKind, setActiveKind] = useState<SectionKind | null>(null);
+  const [activeProblemId, setActiveProblemId] = useState<string | null>(null);
   const [sectionStart, setSectionStart] = useState<AssessmentSectionStart | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
@@ -117,9 +118,32 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
     return next;
   };
 
+  const openSection = useCallback(
+    async (kind: SectionKind) => {
+      setOpening(true);
+      try {
+        const opened = await contestsApi.startSection(contest.id, kind);
+        setActiveKind(kind);
+        setSectionStart(opened);
+        setActiveProblemId(opened.problems?.[0]?.id ?? null);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not open this section");
+      } finally {
+        setOpening(false);
+      }
+    },
+    [contest.id],
+  );
+
+  const selectSection = (kind: SectionKind) => {
+    if (opening) return;
+    setSectionStart(null);
+    setActiveKind(kind);
+    void openSection(kind);
+  };
+
   useEffect(() => {
     let active = true;
-    setLoading(true);
     contestsApi
       .paper(contest.id)
       .then((next) => {
@@ -129,7 +153,9 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
           next.sections.find((section) => section.status === "IN_PROGRESS") ||
           next.sections.find((section) => section.status === "NOT_STARTED") ||
           next.sections[0];
-        setActiveKind(preferred?.kind || null);
+        if (!preferred) return;
+        setActiveKind(preferred.kind);
+        void openSection(preferred.kind);
       })
       .catch((err) => {
         if (active)
@@ -147,35 +173,10 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
     return () => {
       active = false;
     };
-  }, [contest.id]);
-
-  const openSection = async (kind: string) => {
-    if (opening) return;
-    setOpening(true);
-    try {
-      const opened = await contestsApi.startSection(contest.id, kind as any);
-      setActiveKind(kind);
-      setSectionStart(opened);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not open this section");
-    } finally {
-      setOpening(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!activeKind || sectionStart?.section.kind === activeKind || loading) return;
-    void openSection(activeKind);
-    // openSection is intentionally triggered only when the selected kind changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKind, loading, sectionStart?.section.kind]);
+  }, [contest.id, openSection]);
 
   const activeSummary = paper?.sections.find((section) => section.kind === activeKind) || null;
   const activeProblem = sectionStart?.problems?.[0] || null;
-  const [activeProblemId, setActiveProblemId] = useState<string | null>(null);
-  useEffect(() => {
-    setActiveProblemId(sectionStart?.problems?.[0]?.id || null);
-  }, [sectionStart?.attemptId, sectionStart?.problems]);
   const selectedProblem =
     sectionStart?.problems?.find((problem) => problem.id === activeProblemId) || activeProblem;
   const selectedProblemPanel = selectedProblem ? problemForPanel(selectedProblem) : null;
@@ -185,27 +186,29 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
   const isPrompt = sectionKind === "PROMPT_ENGINEERING";
   const isAi = sectionKind === "AI_ASSISTED_CODE";
   const readOnly = sectionStart?.status !== "IN_PROGRESS";
-  const codeDraftKey =
-    selectedProblem && sectionStart ? `${sectionStart.attemptId}:${selectedProblem.id}` : null;
+  const attemptId = sectionStart?.attemptId;
+  const sectionId = sectionStart?.section.id;
+  const selectedProblemId = selectedProblem?.id;
+  const codeDraftKey = attemptId && selectedProblemId ? `${attemptId}:${selectedProblemId}` : null;
 
-  useEffect(() => {
+  const layoutKey = `${selectedProblemId}:${isAi}`;
+  const [appliedLayoutKey, setAppliedLayoutKey] = useState(layoutKey);
+  if (appliedLayoutKey !== layoutKey) {
+    setAppliedLayoutKey(layoutKey);
     setAssistantOpen(true);
     setSplitPosition(isAi ? 32 : 45);
-  }, [selectedProblem?.id, isAi]);
+  }
 
   useEffect(() => {
-    if (!selectedProblem || !sectionStart || !codeDraftKey) {
-      setDraftLoadedKey(null);
-      return;
-    }
+    if (!selectedProblem || !codeDraftKey) return;
     let active = true;
-    setDraftLoadedKey(null);
+    const currentLanguage = useWorkspaceStore.getState().language;
     assessmentApi
       .draft({
         problemId: selectedProblem.id,
         contestId: contest.id,
-        sectionId: sectionStart.section.id,
-        attemptId: sectionStart.attemptId,
+        sectionId,
+        attemptId,
         kind: "CODE",
       })
       .then(({ draft }) => {
@@ -223,10 +226,10 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
         const draftLanguage =
           typeof content.language === "string"
             ? content.language
-            : starterRecord?.[language]
-              ? language
-              : firstStarterLanguage || language;
-        if (typeof content.language === "string" || draftLanguage !== language)
+            : starterRecord?.[currentLanguage]
+              ? currentLanguage
+              : firstStarterLanguage || currentLanguage;
+        if (typeof content.language === "string" || draftLanguage !== currentLanguage)
           setLanguage(draftLanguage);
         if (typeof content.code === "string") setCode(selectedProblem.slug, content.code);
         else if (
@@ -245,35 +248,20 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
       });
     return () => {
       active = false;
+      setDraftLoadedKey(null);
     };
-  }, [
-    codeDraftKey,
-    selectedProblem?.id,
-    selectedProblem?.slug,
-    sectionStart?.attemptId,
-    sectionStart?.section.id,
-    contest.id,
-    setCode,
-    setLanguage,
-  ]);
+  }, [codeDraftKey, selectedProblem, attemptId, sectionId, contest.id, setCode, setLanguage]);
 
   const currentCode = selectedProblem ? getCode(selectedProblem.slug) : "";
   useEffect(() => {
-    if (
-      !selectedProblem ||
-      !sectionStart ||
-      !codeDraftKey ||
-      draftLoadedKey !== codeDraftKey ||
-      readOnly
-    )
-      return;
+    if (!selectedProblemId || !codeDraftKey || draftLoadedKey !== codeDraftKey || readOnly) return;
     const timer = window.setTimeout(() => {
       assessmentApi
         .saveDraft({
-          problemId: selectedProblem.id,
+          problemId: selectedProblemId,
           contestId: contest.id,
-          sectionId: sectionStart.section.id,
-          attemptId: sectionStart.attemptId,
+          sectionId,
+          attemptId,
           kind: "CODE",
           content: { code: currentCode, language },
         })
@@ -285,9 +273,9 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
     language,
     codeDraftKey,
     draftLoadedKey,
-    selectedProblem?.id,
-    sectionStart?.attemptId,
-    sectionStart?.section.id,
+    selectedProblemId,
+    attemptId,
+    sectionId,
     contest.id,
     readOnly,
   ]);
@@ -439,10 +427,7 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
               <button
                 key={section.id}
                 type="button"
-                onClick={() => {
-                  setSectionStart(null);
-                  setActiveKind(section.kind);
-                }}
+                onClick={() => selectSection(section.kind)}
                 className={cn(
                   "flex min-w-max items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors",
                   selected
@@ -594,6 +579,7 @@ export function AssessmentArena({ contest }: AssessmentArenaProps) {
                       (assistantOpen ? (
                         <div className="min-h-[360px] shrink-0 overflow-hidden border-t border-border/50 p-3 md:h-full md:min-h-0 md:w-[40%] md:min-w-[340px] md:max-w-[520px] md:border-l md:border-t-0">
                           <AiAssistantPanel
+                            key={codeDraftKey}
                             problem={selectedProblem}
                             contestId={contest.id}
                             attemptId={sectionStart.attemptId}
