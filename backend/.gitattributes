@@ -1,3 +1,0 @@
-# Shell scripts must keep LF endings or they break inside Linux containers
-*.sh text eol=lf
-docker-entrypoint.sh text eol=lf
