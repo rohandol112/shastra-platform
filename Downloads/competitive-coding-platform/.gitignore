@@ -4,9 +4,8 @@ node_modules/
 .pnp.js
 
 # Build outputs
-.next/
-out/
 dist/
+.next/
 build/
 *.tsbuildinfo
 
@@ -47,7 +46,10 @@ coverage/
 
 # TypeScript
 *.tsbuildinfo
-next-env.d.ts
 
 # Misc
 *.log
+
+# Playwright
+playwright-report/
+test-results/

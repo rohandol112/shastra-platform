@@ -1,40 +1,25 @@
-# SHASTRA frontend — Next.js production image for Coolify/Docker
-FROM node:22-alpine AS deps
+FROM node:22-alpine AS builder
+
 WORKDIR /app
-COPY package.json package-lock.json* ./
+
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit --no-fund
 
-FROM node:22-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# Both are read at BUILD time — pass as build args in Coolify/Vercel.
-# BACKEND_URL: origin the same-origin /backend proxy forwards to (recommended).
-# NEXT_PUBLIC_API_URL: optional direct-call mode (needs CORS + HTTPS on the API).
-ARG BACKEND_URL
-ARG NEXT_PUBLIC_API_URL
-ENV BACKEND_URL=$BACKEND_URL
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-ENV NEXT_TELEMETRY_DISABLED=1
+ARG VITE_API_BASE_URL=""
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 RUN npm run build
 
-FROM node:22-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
+FROM nginx:stable-alpine AS runner
 
-RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
-
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-
-USER nextjs
-EXPOSE 3000
 ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
+ENV BACKEND_URL=http://nnixi70owzyzfiomblalf97w.195.35.7.46.sslip.io
 
-CMD ["npm", "run", "start"]
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+EXPOSE 3000
+
+CMD ["nginx", "-g", "daemon off;"]
